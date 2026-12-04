@@ -12,7 +12,7 @@ export async function resolveLocalAlistPlayback(
   if (!folder || !fileName) return null;
   if (folder !== '/Quark' && !folder.startsWith('/Quark/')) return null;
 
-  const base = 'https://192.168.1.157:5245';
+  const base = 'https://local.4u2x.com:5245';
   const path = `${folder.replace(/\/+$/, '')}/${fileName}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);

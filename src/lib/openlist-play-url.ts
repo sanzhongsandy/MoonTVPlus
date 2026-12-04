@@ -56,5 +56,18 @@ export function resolveOpenListDirectPlayUrl(opts: {
       opts.sign
     );
   }
-  return rawUrl;
+  if (!rawUrl) return '';
+
+  try {
+    const base = opts.openListBaseUrl.replace(/\/+$/, '') + '/';
+    const resolved = new URL(rawUrl, base);
+
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+      return '';
+    }
+
+    return resolved.toString();
+  } catch {
+    return '';
+  }
 }
