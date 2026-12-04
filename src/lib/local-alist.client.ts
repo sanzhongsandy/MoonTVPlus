@@ -12,10 +12,34 @@ export async function resolveLocalAlistPlayback(
   if (!folder || !fileName) return null;
   if (folder !== '/Quark' && !folder.startsWith('/Quark/')) return null;
 
-  const base = 'https://local.4u2x.com:5245';
+  let settings: {
+    Enabled: boolean;
+    URL: string;
+    Timeout: number;
+  };
+
+  const configController = new AbortController();
+  const configTimer = setTimeout(() => configController.abort(), 3000);
+  try {
+    const response = await fetch('/api/openlist/local-config', {
+      cache: 'no-store',
+      signal: configController.signal,
+    });
+
+    if (!response.ok) return null;
+    settings = await response.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(configTimer);
+  }
+
+  if (!settings.Enabled || !settings.URL) return null;
+
+  const base = settings.URL.replace(/\/+$/, '');
   const path = `${folder.replace(/\/+$/, '')}/${fileName}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), settings.Timeout);
 
   try {
     const response = await fetch(`${base}/api/fs/get`, {
