@@ -2,6 +2,7 @@
 
 'use client';
 
+import { resolveLocalAlistPlayback } from '@/lib/local-alist.client';
 import { AlertCircle, ArrowLeft, Cloud, FileText, Heart, Keyboard, Link2, Loader2, Play, RefreshCw, Router, Search, Sparkles, Star, Users, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -4699,7 +4700,10 @@ function PlayPageClient() {
 
         const data = isTVBoxLazyPlayUrl
           ? await resolveTVBoxBridgePlaybackUrl(newUrl)
-          : await (await fetch(fetchUrl)).json();
+          : (
+              (await resolveLocalAlistPlayback(originalLazyUrl)) ??
+              (await (await fetch(fetchUrl)).json())
+            );
         if (requestSeq !== videoUrlRequestSeqRef.current) {
           return;
         }
