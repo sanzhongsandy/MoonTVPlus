@@ -109,15 +109,15 @@ export function GlobalErrorIndicator() {
   }
 
   return (
-    <div className='fixed top-4 right-4 z-[2000]'>
+    <div className='fixed top-4 right-4 z-[2000]' role='alert'>
       {/* 错误卡片 */}
       <div
-        className={`bg-red-500 text-white px-4 py-3 rounded-lg shadow-lg flex items-center justify-between min-w-[300px] max-w-[400px] transition-all duration-300 ${
+        className={`bg-[#18222d] border border-white/10 text-[#e4edf4] px-4 py-3 rounded-xl shadow-lg flex items-center justify-between w-[min(400px,calc(100vw-2rem))] transition-all duration-300 ${
           isClosing
             ? '-translate-y-4 opacity-0'
             : 'translate-y-0 opacity-100'
         } ${
-          isReplacing ? 'scale-105 bg-red-400' : 'scale-100 bg-red-500'
+          isReplacing ? 'scale-[1.02]' : 'scale-100'
         } animate-fade-in`}
       >
         <span className='text-sm font-medium flex-1 mr-3'>
@@ -125,7 +125,7 @@ export function GlobalErrorIndicator() {
         </span>
         <button
           onClick={handleClose}
-          className='text-white hover:text-red-100 transition-colors flex-shrink-0'
+          className='text-[#aab6c3] hover:text-white transition-colors flex-shrink-0'
           aria-label='关闭错误提示'
         >
           <svg

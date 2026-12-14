@@ -1,5 +1,7 @@
 'use client';
 
+import BrandError, { ErrorHome, ErrorRetry } from '@/components/BrandError';
+
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, {
   Suspense,
@@ -1624,14 +1626,12 @@ function DuanjuPlayClient() {
 
   if (error) {
     return (
-      <div className='fixed inset-0 flex flex-col items-center justify-center gap-4 bg-black px-8 text-center text-gray-300'>
-        <p>{error}</p>
-        <button
-          onClick={goBack}
-          className='rounded-full bg-emerald-500 px-5 py-2 text-sm font-semibold text-black'
-        >
-          返回
-        </button>
+      <div className='fouru-error-page'>
+        <BrandError title='暂时无法播放' message={error}>
+          <button type='button' className='fouru-error-button' onClick={goBack}>返回</button>
+          <ErrorRetry onClick={() => window.location.reload()} />
+          <ErrorHome />
+        </BrandError>
       </div>
     );
   }

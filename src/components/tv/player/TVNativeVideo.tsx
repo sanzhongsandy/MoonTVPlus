@@ -1,5 +1,7 @@
 'use client';
 
+import BrandLoader from '@/components/BrandLoader';
+
 import { Pause } from 'lucide-react';
 import { getTVMediaAction } from '@/lib/tv-remote-core';
 import { getCompatibleNativeHlsUrl, getTVHlsJsPlaybackUrl } from '@/lib/native-hls-compat';
@@ -538,7 +540,7 @@ export default function TVNativeVideo({
         <div
           className='pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 text-white'
         >
-          <div role='status' className='flex flex-col items-center gap-5 rounded-2xl bg-black/70 px-10 py-8'><span className='h-16 w-16 animate-spin rounded-full border-4 border-white/25 border-t-white' aria-hidden='true' /><span className='text-3xl font-semibold'>{buffering ? '正在缓冲…' : '正在载入…'}</span></div>
+          <BrandLoader message={buffering ? '正在缓冲…' : '正在载入…'} onDark />
         </div>
       )}
       {error && (

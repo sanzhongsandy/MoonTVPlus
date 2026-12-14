@@ -114,7 +114,6 @@ export default async function RootLayout({
   let progressThumbType = 'default';
   let progressThumbPresetId = '';
   let progressThumbCustomUrl = '';
-  let loadingStyle = 'talisman';
   let rateBadgeStyle = 'flag';
   let enableRegistration = false;
   let requireRegistrationInviteCode = false;
@@ -303,7 +302,6 @@ export default async function RootLayout({
     <html
       lang='zh-CN'
       data-moontvplus='1'
-      data-loading-style={loadingStyle}
       suppressHydrationWarning
     >
       <head>
