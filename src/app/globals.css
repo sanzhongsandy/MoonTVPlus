@@ -1561,3 +1561,55 @@ html.fourutv-ten-foot [data-tv-player-root] .samtv-player-toolbar button > svg {
 @media (prefers-reduced-motion: reduce) {
   .samtv-player-title, .samtv-player-controls, .samtv-player-title[data-visible='false'], .samtv-player-controls[data-visible='false'] { transition: none; transform: none; }
 }
+
+/* Anchor the compact menus above their corresponding centered toolbar buttons. */
+.samtv-player-toolbar {
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 5px 8px;
+}
+.samtv-player-popover {
+  box-sizing: border-box;
+  padding: 7px;
+  border: 1px solid rgba(255,255,255,.13);
+  border-radius: 9px;
+  background: rgba(15,15,17,.30);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  box-shadow: 0 3px 14px rgba(0,0,0,.2);
+  text-shadow: 0 1px 4px rgba(0,0,0,.9);
+  font-size: 13px;
+  line-height: 1.25;
+  transform-origin: bottom center;
+  animation: samtv-player-menu-in 160ms ease-out;
+}
+@keyframes samtv-player-menu-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+[data-tv-player-root] .samtv-player-popover button.tv-focusable {
+  font-size: 13px;
+  min-height: 28px;
+  line-height: 1.25;
+  background: transparent !important;
+  border-radius: 5px;
+}
+[data-tv-player-root] .samtv-player-popover button.tv-focusable[aria-pressed='true']:not(:disabled) {
+  color: #55e9cb;
+  background: rgba(255,255,255,.08) !important;
+}
+[data-tv-player-root] .samtv-player-popover .tv-focusable:focus,
+[data-tv-player-root] .samtv-player-popover .tv-focusable:focus-visible,
+[data-tv-player-root] .samtv-player-popover .tv-focused {
+  outline: 1px solid rgba(255,255,255,.9) !important;
+  outline-offset: -1px;
+}
+.samtv-player-popover h2, .samtv-player-popover p, .samtv-player-popover input { font-size: 13px; }
+html.fourutv-ten-foot [data-tv-player-root] .samtv-player-popover button > svg { width: 14px; height: 14px; min-width: 14px; min-height: 14px; }
+@media (hover: none), (pointer: coarse) {
+  .samtv-player-popover, .samtv-player-popover h2, .samtv-player-popover p, .samtv-player-popover input,
+  [data-tv-player-root] .samtv-player-popover button.tv-focusable { font-size: 16px; }
+  [data-tv-player-root] .samtv-player-popover button.tv-focusable { min-height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .samtv-player-popover { animation: none; } }

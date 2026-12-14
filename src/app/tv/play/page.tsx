@@ -370,6 +370,20 @@ function TVPlayClient() {
   const timeRef = useRef({ current: 0, duration: 0 });
   const playPauseButtonRef = useRef<HTMLButtonElement | null>(null);
   const episodesPanelRef = useRef<HTMLElement | null>(null);
+  const [dialogPosition, setDialogPosition] = useState<CSSProperties>({ bottom: 60, left: 12, width: 200, maxHeight: 240 });
+  const positionPlayerDialog = useCallback((dialog: TVPlayerDialog, trigger: HTMLElement) => {
+    const root = playerRootRef.current;
+    if (!root) return;
+    const bounds = root.getBoundingClientRect();
+    const anchor = trigger.getBoundingClientRect();
+    const margin = 12;
+    const width = Math.max(0, Math.min(dialog === 'episodes' ? 360 : 190, bounds.width - margin * 2));
+    const center = anchor.left - bounds.left + anchor.width / 2;
+    const left = Math.max(margin, Math.min(center - width / 2, bounds.width - width - margin));
+    const bottom = Math.max(0, bounds.bottom - anchor.top + 8);
+    const maxHeight = Math.max(0, Math.min(bounds.height * 0.46, bounds.height - bottom - margin));
+    setDialogPosition({ left, bottom, width, maxHeight });
+  }, []);
   const episodeButtonRefs = useRef<Record<number, HTMLButtonElement | null>>(
     {}
   );
@@ -802,10 +816,35 @@ function TVPlayClient() {
 
   const openPlayerDialog = (dialog: TVPlayerDialog, trigger: HTMLElement) => {
     dialogReturnFocusRef.current = { trigger, dialog };
+    positionPlayerDialog(dialog, trigger);
     setActiveDialog(dialog);
     setShowEpisodes(true);
     revealPanel();
   };
+
+  useEffect(() => {
+    if (!showEpisodes) return;
+    const reposition = () => {
+      const current = dialogReturnFocusRef.current;
+      if (!current) return;
+      const trigger = current.trigger.isConnected ? current.trigger :
+        document.querySelector<HTMLElement>(`[data-tv-player-dialog-trigger="${current.dialog}"]`);
+      if (trigger) positionPlayerDialog(current.dialog, trigger);
+    };
+    const toolbar = playerRootRef.current?.querySelector('.samtv-player-toolbar');
+    const frame = window.requestAnimationFrame(reposition);
+    window.addEventListener('resize', reposition);
+    document.addEventListener('fullscreenchange', reposition);
+    document.addEventListener('webkitfullscreenchange', reposition);
+    toolbar?.addEventListener('scroll', reposition);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', reposition);
+      document.removeEventListener('fullscreenchange', reposition);
+      document.removeEventListener('webkitfullscreenchange', reposition);
+      toolbar?.removeEventListener('scroll', reposition);
+    };
+  }, [showEpisodes, activeDialog, positionPlayerDialog]);
 
   const closePlayerDialog = useCallback(() => {
     setShowEpisodes(false);
@@ -1589,23 +1628,24 @@ function TVPlayClient() {
         <aside
           ref={episodesPanelRef}
           data-tv-episode-panel
-          data-tv-compact-menu={activeDialog==='episodes'?undefined:'true'}
+          data-tv-compact-menu='true'
+          data-player-menu-kind={activeDialog}
           data-tv-focus-scope='active'
           role='dialog'
           aria-modal='true'
           aria-label={activeDialog==='quality'?'画质':activeDialog==='subtitles'?'字幕':activeDialog==='audio'?'声轨':'选集与线路'}
-          className={`absolute left-1/2 top-1/2 z-40 -translate-x-1/2 -translate-y-1/2 max-h-[68vh] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 p-2 text-white shadow-lg [scrollbar-width:thin] ${activeDialog==='episodes'?'w-[min(560px,calc(100vw-48px))]':'w-[min(210px,calc(100vw-32px))]'}`}
-          style={{backgroundColor:activeDialog==='episodes'?'rgba(15,15,17,0.3)':'rgba(15,15,17,0.15)',WebkitBackdropFilter:activeDialog==='episodes'?'blur(18px)':'blur(6px)',backdropFilter:activeDialog==='episodes'?'blur(18px)':'blur(6px)',textShadow:'0 1px 4px rgba(0,0,0,0.85)'}}
+          className='samtv-player-popover absolute z-40 overflow-y-auto overscroll-contain text-white [scrollbar-width:thin]'
+          style={dialogPosition}
         >
-          {activeDialog==='episodes'&&<div className='mb-3 flex items-center justify-between gap-3'>
-            <h2 className='text-2xl font-medium'>选集与线路</h2>
+          {activeDialog==='episodes'&&<div className='mb-1 flex items-center justify-between gap-2'>
+            <h2 className='text-sm font-medium'>选集与线路</h2>
             <button
               type='button'
               aria-label='关闭窗口'
               data-tv-player-control
               data-tv-episode-focus-group='close'
               onClick={closePlayerDialog}
-              className='tv-focusable flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/20 outline-none hover:bg-white/20'
+              className='tv-focusable flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/20 outline-none hover:bg-white/20'
             >
               <X
                 strokeWidth={1.5}
@@ -1615,24 +1655,24 @@ function TVPlayClient() {
             </button>
           </div>}
           {activeDialog==='quality'&&<div className='grid grid-cols-1 gap-1'>
-            {qualityLines.length?qualityLines.map(label=><button key={label} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' aria-pressed={playback?.label===label} className='tv-focusable flex min-h-11 items-center justify-between gap-2 rounded-lg bg-transparent px-3 py-2 text-left text-xl [&>span]:min-w-0 [&>span]:break-words' onClick={()=>{switchQuality(label);closePlayerDialog();}}><span>{qualityName(label)}</span>{playback?.label===label&&<Check className='h-5 w-5 shrink-0' aria-hidden='true'/>}</button>):<p className='text-lg text-neutral-200'>暂无可用画质线路</p>}
+            {qualityLines.length?qualityLines.map(label=><button key={label} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' aria-pressed={playback?.label===label} className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg bg-transparent px-2 py-1 text-left text-sm [&>span]:min-w-0 [&>span]:break-words' onClick={()=>{switchQuality(label);closePlayerDialog();}}><span>{qualityName(label)}</span>{playback?.label===label&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>):<p className='text-sm text-neutral-200'>暂无可用画质线路</p>}
           </div>}
           {activeDialog==='subtitles'&&<div className='grid grid-cols-1 gap-1'>
-            <div className='grid grid-cols-1 gap-2'><button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable flex min-h-11 items-center justify-between gap-2 rounded-lg bg-transparent px-3 py-2 text-left text-xl [&>span]:min-w-0 [&>span]:break-words' aria-pressed={selectedSubtitle===-1&&!subtitleUrl} onClick={()=>{chooseNativeSubtitle(-1);closePlayerDialog();}}><span>关闭字幕</span>{selectedSubtitle===-1&&!subtitleUrl&&<Check className='h-5 w-5 shrink-0' aria-hidden='true'/>}</button>{nativeTracks.map(track=><button key={track.index} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable flex min-h-11 items-center justify-between gap-2 rounded-lg bg-transparent px-3 py-2 text-left text-xl [&>span]:min-w-0 [&>span]:break-words' aria-pressed={selectedSubtitle===track.index&&!subtitleUrl} onClick={()=>{chooseNativeSubtitle(track.index);closePlayerDialog();}}><span>{track.label}</span>{selectedSubtitle===track.index&&!subtitleUrl&&<Check className='h-5 w-5 shrink-0' aria-hidden='true'/>}</button>)}</div>
+            <div className='grid grid-cols-1 gap-2'><button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg bg-transparent px-2 py-1 text-left text-sm [&>span]:min-w-0 [&>span]:break-words' aria-pressed={selectedSubtitle===-1&&!subtitleUrl} onClick={()=>{chooseNativeSubtitle(-1);closePlayerDialog();}}><span>关闭字幕</span>{selectedSubtitle===-1&&!subtitleUrl&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>{nativeTracks.map(track=><button key={track.index} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg bg-transparent px-2 py-1 text-left text-sm [&>span]:min-w-0 [&>span]:break-words' aria-pressed={selectedSubtitle===track.index&&!subtitleUrl} onClick={()=>{chooseNativeSubtitle(track.index);closePlayerDialog();}}><span>{track.label}</span>{selectedSubtitle===track.index&&!subtitleUrl&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>)}</div>
             {!nativeTracks.length&&<p className='text-sm text-neutral-200'>设备暂未提供可选内嵌字幕，可选择外置 SRT / VTT。</p>}
-            {folderMedia&&matchingQuarkSubtitles(folderMedia.files[folderIndex]?.name||'',folderMedia.subtitles).map(sub=><button key={sub.id} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable block max-w-full break-all rounded-lg bg-transparent px-3 py-2 text-left' onClick={()=>void loadSubtitle(async()=>{const res=await fetch('/api/netdisk/quark/personal?action=subtitle&id='+encodeURIComponent(sub.id)+'&folder='+encodeURIComponent(folder||''),{cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'字幕读取失败');return data;})}>{sub.name}</button>)}
+            {folderMedia&&matchingQuarkSubtitles(folderMedia.files[folderIndex]?.name||'',folderMedia.subtitles).map(sub=><button key={sub.id} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable block max-w-full break-all rounded-lg bg-transparent px-2 py-1 text-left' onClick={()=>void loadSubtitle(async()=>{const res=await fetch('/api/netdisk/quark/personal?action=subtitle&id='+encodeURIComponent(sub.id)+'&folder='+encodeURIComponent(folder||''),{cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'字幕读取失败');return data;})}>{sub.name}</button>)}
             <input aria-label='导入本地字幕' data-tv-player-control data-tv-episode-focus-group='episodes' type='file' accept='.srt,.vtt' className='tv-focusable block max-w-full text-base' onChange={e=>{const file=e.target.files?.[0];if(file)void loadSubtitle(async()=>{if(file.size>1048576)throw Error('字幕文件不能超过 1 MB');return {name:file.name,text:await file.text()};});e.target.value='';}}/>
             {subtitleMessage&&<p role='status' className='text-sm break-all'>{subtitleMessage}</p>}
           </div>}
           {activeDialog==='audio'&&<div className='grid grid-cols-1 gap-1'>
-            {audioTracks.length?audioTracks.map(track=><button key={track.index} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' aria-pressed={track.selected} className='tv-focusable flex min-h-11 items-center justify-between gap-2 rounded-lg bg-transparent px-3 py-2 text-left text-xl [&>span]:min-w-0 [&>span]:break-words' onClick={()=>{chooseAudioTrack(track.index);closePlayerDialog();}}><span>{track.label}</span>{track.selected&&<Check className='h-5 w-5 shrink-0' aria-hidden='true'/>}</button>):<p className='text-lg text-neutral-200'>当前媒体或设备未提供可切换声轨。</p>}
+            {audioTracks.length?audioTracks.map(track=><button key={track.index} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' aria-pressed={track.selected} className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg bg-transparent px-2 py-1 text-left text-sm [&>span]:min-w-0 [&>span]:break-words' onClick={()=>{chooseAudioTrack(track.index);closePlayerDialog();}}><span>{track.label}</span>{track.selected&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>):<p className='text-sm text-neutral-200'>当前媒体或设备未提供可切换声轨。</p>}
           </div>}
           {activeDialog==='episodes'&&detail.source!=='quark-personal'&&<>
-          <div className='mb-6'>
-            <div className='mb-2 text-xl font-medium text-[#a1a1a6]'>
+          <div className='mb-2'>
+            <div className='mb-1 text-sm font-medium text-[#a1a1a6]'>
               播放源
             </div>
-            <div className='-mx-2 flex gap-3 overflow-x-auto overscroll-x-contain p-2 [scrollbar-width:none]'>
+            <div className='flex gap-1 overflow-x-auto overscroll-x-contain p-1 [scrollbar-width:none]'>
               {sources.length > 0 ? (
                 sources.map((item) => (
                   <button
@@ -1644,7 +1684,7 @@ function TVPlayClient() {
                     }
                     title={item.source_name || item.source}
                     data-tv-episode-focus-group='sources'
-                    className={`tv-focusable min-h-14 max-w-[calc(100vw-112px)] shrink-0 cursor-pointer truncate rounded-lg px-4 py-3 lg:max-w-80 text-xl font-medium outline-none hover:bg-[#303033] ${
+                    className={`tv-focusable min-h-8 max-w-full shrink-0 cursor-pointer truncate rounded-lg px-2 py-1 text-sm font-medium outline-none hover:bg-[#303033] ${
                       detail.source === item.source && detail.id === item.id
                         ? 'bg-[#303033]'
                         : 'bg-[#232325]'
@@ -1654,16 +1694,16 @@ function TVPlayClient() {
                   </button>
                 ))
               ) : (
-                <span className='text-xl text-[#8d8d93]'>暂无其他播放源</span>
+                <span className='text-sm text-[#8d8d93]'>暂无其他播放源</span>
               )}
             </div>
           </div>
           {bridgeLines.length > 0 && (
-            <div className='mb-6'>
-              <div className='mb-2 text-xl font-medium text-[#a1a1a6]'>
+            <div className='mb-2'>
+              <div className='mb-1 text-sm font-medium text-[#a1a1a6]'>
                 播放线路
               </div>
-              <div className='-mx-2 flex gap-3 overflow-x-auto overscroll-x-contain p-2 [scrollbar-width:none]'>
+              <div className='flex gap-1 overflow-x-auto overscroll-x-contain p-1 [scrollbar-width:none]'>
                 {bridgeLines.map((line, index) => (
                   <button
                     key={`${line.name}-${index}`}
@@ -1673,7 +1713,7 @@ function TVPlayClient() {
                     data-tv-player-control
                     title={line.name}
                     data-tv-episode-focus-group='lines'
-                    className={`tv-focusable min-h-14 max-w-[calc(100vw-112px)] shrink-0 cursor-pointer truncate rounded-lg px-4 py-3 lg:max-w-80 text-xl font-medium outline-none hover:bg-[#303033] disabled:cursor-default disabled:opacity-40 ${
+                    className={`tv-focusable min-h-8 max-w-full shrink-0 cursor-pointer truncate rounded-lg px-2 py-1 text-sm font-medium outline-none hover:bg-[#303033] disabled:cursor-default disabled:opacity-40 ${
                       activeBridgeLine?.name === line.name
                         ? 'bg-[#303033]'
                         : 'bg-[#232325]'
@@ -1686,7 +1726,7 @@ function TVPlayClient() {
             </div>
           )}
           {episodePages > 1 && (
-            <div className='-mx-2 mb-5 flex gap-3 overflow-x-auto overscroll-x-contain p-2 [scrollbar-width:none]'>
+            <div className='mb-2 flex gap-1 overflow-x-auto overscroll-x-contain p-1 [scrollbar-width:none]'>
               {Array.from({ length: episodePages }, (_, page) => (
                 <button
                   key={page}
@@ -1694,7 +1734,7 @@ function TVPlayClient() {
                   data-tv-player-control
                   aria-pressed={page === episodePage}
                   data-tv-episode-focus-group='pages'
-                  className={`tv-focusable min-h-14 max-w-[calc(100vw-112px)] shrink-0 cursor-pointer truncate rounded-lg px-4 py-3 lg:max-w-80 text-xl font-medium outline-none hover:bg-[#303033] ${
+                  className={`tv-focusable min-h-8 max-w-full shrink-0 cursor-pointer truncate rounded-lg px-2 py-1 text-sm font-medium outline-none hover:bg-[#303033] ${
                     page === episodePage ? 'bg-[#303033]' : 'bg-[#232325]'
                   }`}
                 >
@@ -1704,7 +1744,7 @@ function TVPlayClient() {
               ))}
             </div>
           )}
-          <div className='grid grid-cols-2 gap-4 sm:grid-cols-4'>
+          <div className='grid grid-cols-4 gap-1'>
             {visibleEpisodeIndexes.map((index) => (
               <button
                 key={index}
@@ -1716,7 +1756,7 @@ function TVPlayClient() {
                 data-tv-episode-focus-group='episodes'
                 aria-pressed={index === episodeIndex}
                 data-tv-episode-index={index}
-                className={`tv-focusable min-h-14 min-w-0 cursor-pointer break-words rounded-lg px-3 py-3 text-lg font-medium outline-none hover:bg-[#303033] ${
+                className={`tv-focusable min-h-8 min-w-0 cursor-pointer break-words rounded-lg px-2 py-1 text-sm font-medium outline-none hover:bg-[#303033] ${
                   index === episodeIndex ? 'bg-[#303033]' : 'bg-[#232325]'
                 }`}
               >
