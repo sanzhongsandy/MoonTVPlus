@@ -1,10 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { fetchQuarkAuth, quarkAuthFCEnabled } from './quark-auth-fc';
 import { hasTVStorage,tvStorageKind,readTVState,writeTVState,type Snapshot,type TVState } from './quark-tv.store';
 
 const API='https://open-api-drive.quark.cn';
 const BROKER='https://api.extscreen.com/quarkdrive/token';
-const HTTP_BROKER='http://api.extscreen.com/quarkdrive/token';
 // Public interoperability profile documented by OpenList QuarkTV and OpenList-Worker.
 // These application-level protocol parameters are not user credentials.
 // Account access still requires explicit QR authorization; no device limits are bypassed.
@@ -54,6 +52,9 @@ function recoveryFailure(phase:'TOKEN'|'USER',error:unknown){
   const safe=/^TV_(?:TOKEN(?:_HTTP)?|USER)_(?:NETWORK|TIMEOUT|INVALID_RESPONSE|REJECTED|PAYLOAD_REJECTED(?:_-?\d{1,9})?|HTTP_\d{3}(?:_(?:JSON|HTML|TEXT|OTHER)(?:_CODE_-?\d{1,9})?)?|RESPONSE_-?\d{1,9})$/.test(code)||code==='TV_AUTH_REJECTED';
   return Error('TV_RECOVERY_'+phase+'_'+(safe?code:'TV_UNKNOWN'));
 }
+export function localQuarkAuthorizationEnabled(){
+  return process.env.NODE_ENV==='development'&&process.env.SAMTV_LOCAL_DEV==='1'&&process.env.NEXT_PUBLIC_STORAGE_TYPE==='d1'&&process.env.BUILD_TARGET==='local'&&process.env.CF_PAGES!=='1'&&process.env.EDGEONE_PAGES!=='1';
+}
 function legacy():TVState{
   return {enabled:process.env.QUARK_TV_ENABLED==='true',clientId:process.env.QUARK_TV_CLIENT_ID||'',signKey:process.env.QUARK_TV_SIGN_KEY||'',deviceId:process.env.QUARK_TV_DEVICE_ID||'',accessToken:process.env.QUARK_TV_ACCESS_TOKEN||''};
 }
@@ -62,37 +63,29 @@ export async function quarkTVStatus(){
   const {state}=await current();
   const configured=Boolean(state.clientId&&state.signKey&&state.deviceId);
   const compatibilityAvailable=!state.clientId&&!state.signKey;
-  return {enabled:state.enabled,configured:configured&&Boolean(state.accessToken||state.refreshToken),clientConfigured:configured,compatibilityAvailable,profile:configured?(isCompatibilityProfile(state)?'compatibility':'custom'):compatibilityAvailable?'compatibility':'custom',authorized:Boolean(state.accessToken||state.refreshToken),pending:Boolean(state.queryToken&&(state.pendingUntil||0)>Date.now()),allowHttpBroker:state.allowHttpBroker===true,lastBrokerProtocol:state.lastBrokerProtocol||null,storageAvailable:hasTVStorage(),storageKind:tvStorageKind(),deviceId:state.deviceId||'',missing:[] as string[]};
+  return {enabled:state.enabled,configured:configured&&Boolean(state.accessToken||state.refreshToken),clientConfigured:configured,compatibilityAvailable,profile:configured?(isCompatibilityProfile(state)?'compatibility':'custom'):compatibilityAvailable?'compatibility':'custom',authorized:Boolean(state.accessToken||state.refreshToken),pending:Boolean(state.queryToken&&(state.pendingUntil||0)>Date.now()),allowHttpBroker:false,lastBrokerProtocol:state.lastBrokerProtocol||null,storageAvailable:hasTVStorage(),storageKind:tvStorageKind(),deviceId:state.deviceId||'',missing:[] as string[]};
 }
 function validInput(s:unknown,max:number):s is string{return typeof s==='string'&&s.trim().length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);}
 export async function configureTV(clientId:unknown,signKey:unknown){
+  if(!localQuarkAuthorizationEnabled())throw Error('TV_LOCAL_AUTH_ONLY');
   if(!validInput(clientId,256)||!validInput(signKey,512))throw Error('TV_INVALID_INPUT');
   const old=await readTVState();
   const oldState=old?.state;
   if((oldState?.refreshLockUntil||0)>Date.now())throw Error('TV_BUSY');
   const unchanged=oldState?.clientId===clientId.trim()&&oldState?.signKey===signKey.trim();
   if(unchanged&&oldState)return;
-  await writeTVState(old,{enabled:false,clientId:clientId.trim(),signKey:signKey.trim(),deviceId:oldState?.deviceId||randomUUID().replace(/-/g,''),allowHttpBroker:oldState?.allowHttpBroker===true});
+  await writeTVState(old,{enabled:false,clientId:clientId.trim(),signKey:signKey.trim(),deviceId:oldState?.deviceId||randomUUID().replace(/-/g,''),allowHttpBroker:false});
 }
-// Owner-only opt-in, persisted separately from the account tokens.
-export async function setTVHttpFallback(allow:boolean){
-  const old=await readTVState();
-  if((old?.state.refreshLockUntil||0)>Date.now())throw Error('TV_BUSY');
-  const env=legacy();
-  const state=old?.state||(env.clientId||env.signKey?{...env,deviceId:env.deviceId||randomUUID().replace(/-/g,'')}:compatibilityState());
-  await writeTVState(old,{...state,allowHttpBroker:allow});
-}
-
 // Diagnostic codes contain only a stage and numeric HTTP status; never include
 // request URLs, raw headers, response bodies, account tokens or upstream error text.
 // For confirmation and user validation, retain only bounded numeric codes and response format.
 async function json(url:string,init:RequestInit){
-  const stage=url===HTTP_BROKER?'TOKEN_HTTP':url===BROKER?'TOKEN':url.startsWith(API+'/oauth/authorize?')?'QR':url.startsWith(API+'/oauth/code?')?'CONFIRM':url.startsWith(API+'/user?')?'USER':'API';
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),quarkAuthFCEnabled()&&stage!=='API'?15000:8000);
+  const stage=url===BROKER?'TOKEN':url.startsWith(API+'/oauth/authorize?')?'QR':url.startsWith(API+'/oauth/code?')?'CONFIRM':url.startsWith(API+'/user?')?'USER':'API';
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8000);
   try{
     let res:Response;
-    try{res=await fetchQuarkAuth(url,{...init,signal:controller.signal,cache:'no-store',redirect:'manual'});}
-    catch(error){if(error instanceof Error&&/^TV_FC_(?:CONFIG|TIMEOUT|NETWORK|INVALID|HTTP_\d{3})$/.test(error.message))throw error;throw Error('TV_'+stage+(controller.signal.aborted?'_TIMEOUT':'_NETWORK'));}
+    try{res=await fetch(url,{...init,signal:controller.signal,cache:'no-store',redirect:'manual'});}
+    catch{throw Error('TV_'+stage+(controller.signal.aborted?'_TIMEOUT':'_NETWORK'));}
     // Fail closed on redirects, including on older Workers runtimes where
     // redirect:'error' is unsupported. Never forward credentials to a redirect.
     if(res.status>=300&&res.status<400){try{await res.body?.cancel();}catch{}throw Error('TV_'+stage+'_HTTP_'+res.status);}
@@ -140,23 +133,8 @@ async function signedRequest(state:TVState,path:string,query:Record<string,strin
   }
   return data;
 }
-// Test transport without credentials. A rejection of a real authorization
-// is never retried over HTTP. Do not retry a possibly consumed code.
-async function selectBroker(state:TVState):Promise<typeof BROKER|typeof HTTP_BROKER>{
-  if(quarkAuthFCEnabled()||!state.allowHttpBroker)return BROKER;
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),4000);
-  try{
-    const response=await fetch(BROKER,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',signal:controller.signal,cache:'no-store',redirect:'manual'});
-    const status=response.status;
-    try{await response.body?.cancel();}catch{}
-    // An ordinary auth/validation response means HTTPS is reachable.
-    // Redirects and 401/403 never trigger a plaintext fallback.
-    return [404,405,501].includes(status)?HTTP_BROKER:BROKER;
-  }catch{return HTTP_BROKER;}
-  finally{clearTimeout(timer);}
-}
 async function exchange(state:TVState,value:string,refresh:boolean){
-  const broker=await selectBroker(state);
+  const broker=BROKER;
   const body={req_id:requestId(state,String(Date.now())),...deviceQuery(state),...(!isCompatibilityProfile(state)?{client_id:state.clientId}:{}),...(refresh?{refresh_token:value}:{code:value})};
   const result=await json(broker,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}) as {code?:number;data?:{access_token?:string;refresh_token?:string;expires_in?:number;status?:number|string;errno?:number|string}};
   const data=result.data;
@@ -167,9 +145,10 @@ async function exchange(state:TVState,value:string,refresh:boolean){
   const refreshToken=validInput(data.refresh_token,8192)?data.refresh_token:refresh?state.refreshToken:undefined;
   if(!refreshToken)throw Error('TV_TOKEN_REJECTED');
   const seconds=Number(data.expires_in);
-  return {...state,lastBrokerProtocol:broker===HTTP_BROKER?'http' as const:'https' as const,accessToken:data.access_token,refreshToken,expiresAt:Number.isFinite(seconds)&&seconds>0?Date.now()+seconds*1000:undefined,queryToken:undefined,pendingUntil:undefined,refreshLockUntil:undefined};
+  return {...state,allowHttpBroker:false,lastBrokerProtocol:'https' as const,accessToken:data.access_token,refreshToken,expiresAt:Number.isFinite(seconds)&&seconds>0?Date.now()+seconds*1000:undefined,queryToken:undefined,pendingUntil:undefined,refreshLockUntil:undefined};
 }
 export async function beginTVAuthorization(){
+  if(!localQuarkAuthorizationEnabled())throw Error('TV_LOCAL_AUTH_ONLY');
   let old=await readTVState();
   if(!old){
     const env=legacy();
@@ -178,7 +157,7 @@ export async function beginTVAuthorization(){
       old=await writeTVState(null,{...env,deviceId:env.deviceId||randomUUID().replace(/-/g,'')});
     }else old=await writeTVState(null,compatibilityState());
   }else if(!old.state.clientId&&!old.state.signKey){
-    old=await writeTVState(old,{...compatibilityState(),deviceId:old.state.deviceId||randomUUID().replace(/-/g,''),allowHttpBroker:old.state.allowHttpBroker===true});
+    old=await writeTVState(old,{...compatibilityState(),deviceId:old.state.deviceId||randomUUID().replace(/-/g,''),allowHttpBroker:false});
   }
   if((old.state.refreshLockUntil||0)>Date.now())throw Error('TV_BUSY');
   const response=await signedRequest({...old.state,accessToken:undefined},'/oauth/authorize',{auth_type:'code',client_id:old.state.clientId,scope:'netdisk',qrcode:'1',qr_width:'460',qr_height:'460'});
@@ -191,12 +170,13 @@ export async function beginTVAuthorization(){
   return {qr:'data:image/'+(jpeg?'jpeg':'png')+';base64,'+bytes.toString('base64')};
 }
 export async function finishTVAuthorization(){
+  if(!localQuarkAuthorizationEnabled())throw Error('TV_LOCAL_AUTH_ONLY');
   const old=await readTVState();
   if(!old||!old.state.queryToken||(old.state.pendingUntil||0)<=Date.now())throw Error('TV_QR_EXPIRED');
   if((old.state.refreshLockUntil||0)>Date.now())throw Error('TV_BUSY');
   const response=await signedRequest({...old.state,accessToken:undefined},'/oauth/code',{client_id:old.state.clientId,scope:'netdisk',query_token:old.state.queryToken},true);
   if(!validInput(response.code,8192))return {pending:true};
-  const locked=await writeTVState(old,{...old.state,refreshLockUntil:Date.now()+(quarkAuthFCEnabled()?90000:45000)});
+  const locked=await writeTVState(old,{...old.state,refreshLockUntil:Date.now()+45000});
   try{
     let next=await exchange(locked.state,response.code,false);
     try{
@@ -212,7 +192,7 @@ export async function finishTVAuthorization(){
       let refreshed:Awaited<ReturnType<typeof exchange>>;
       try{refreshed=await exchange({...next,allowHttpBroker:false},next.refreshToken,true);}
       catch(error){throw recoveryFailure('TOKEN',error);}
-      next={...refreshed,allowHttpBroker:next.allowHttpBroker};
+      next={...refreshed,allowHttpBroker:false};
       try{await signedRequest(next,'/user',{method:'user_info'});}
       catch(error){throw recoveryFailure('USER',error);}
     }
@@ -234,7 +214,7 @@ export async function setTVEnabled(enabled:boolean,disconnect=false){
 async function refresh(old:Snapshot):Promise<TVState>{
   if(!old.state.refreshToken)throw Error('TV_AUTH_REJECTED');
   if((old.state.refreshLockUntil||0)>Date.now())throw Error('TV_BUSY');
-  const locked=await writeTVState(old,{...old.state,refreshLockUntil:Date.now()+(quarkAuthFCEnabled()?90000:45000)});
+  const locked=await writeTVState(old,{...old.state,refreshLockUntil:Date.now()+45000});
   try{const state=await exchange(locked.state,old.state.refreshToken,true);await writeTVState(locked,state);return state;}
   catch(e){try{await writeTVState(locked,{...locked.state,refreshLockUntil:undefined});}catch{}throw e;}
 }
