@@ -104,7 +104,7 @@ export default function TVLayout({
                     prefetch={false}
                     onFocus={(event) => {
                       cancelNav();
-                      if (active || isSettings || item.href === '/tv/private/quark' || !document.documentElement.classList.contains('fourutv-ten-foot')) return;
+                      if (active || isSettings || pathname.startsWith('/tv/private') || item.href === '/tv/private/quark' || !document.documentElement.classList.contains('fourutv-ten-foot')) return;
                       const target = event.currentTarget;
                       navTimer.current = window.setTimeout(() => {
                         if (document.activeElement === target) router.replace(item.href, { scroll: false });

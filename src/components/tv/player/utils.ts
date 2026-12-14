@@ -103,7 +103,7 @@ function getCachedSearchResults(query?: string | null) {
   return null;
 }
 
-async function fetchSearchResults(query: string) {
+export async function fetchSearchResults(query: string) {
   const keyword = query.trim();
   const cached = getCachedSearchResults(keyword);
   if (cached) return cached;

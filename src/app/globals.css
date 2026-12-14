@@ -657,7 +657,7 @@ html.cinema-tv body { height: auto; overflow: visible; }
 }
 
 /* Ten-foot UI: /tv only. REM scaling also covers detail, playback and portal dialogs. */
-html.fourutv-ten-foot { font-size: 16px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html.fourutv-ten-foot { font-size: 18px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.fourutv-ten-foot:not(.cinema-tv) body { height: auto; overflow: visible; }
 html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: clamp(132px, 7.5vw, 156px); }
 html.fourutv-ten-foot .cinema-nav {
@@ -973,29 +973,29 @@ html.fourutv-ten-foot [data-tv-player-root] .samtv-player-popover button > svg {
 @media (prefers-reduced-motion: reduce) { .samtv-player-popover { animation: none; } }
 
 /* Consistent compact television density, independent of Android TV pixel density. */
-html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: clamp(100px,7vw,132px); }
-html.fourutv-ten-foot .cinema-nav-item { font-size: clamp(15px,1.15vw,19px); min-height: 38px; }
+html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: clamp(114px,7.5vw,150px); }
+html.fourutv-ten-foot .cinema-nav-item { font-size: clamp(18px,1.25vw,23px); min-height: 38px; }
 html.fourutv-ten-foot .cinema-nav .cinema-nav-icon { width: 21px; height: 21px; }
 html.fourutv-ten-foot .cinema-nav .cinema-nav-tile { padding: 6px; gap: 5px; }
 html.fourutv-ten-foot .cinema-nav-brand img { width: 34px; height: 34px; }
 html.fourutv-ten-foot .cinema-nav .samtv-rail-wordmark { font-size: 19px; }
 html.fourutv-ten-foot .cinema-nav .cinema-nav-settings { min-height: 44px; }
-html.fourutv-ten-foot .cinema-shelf .cinema-card { width: clamp(108px,10.5vw,176px); }
+html.fourutv-ten-foot .cinema-shelf .cinema-card { width: clamp(135px,12.5vw,215px); }
 html.fourutv-ten-foot .cinema-shelf-track { padding: 7px 8px; gap: 9px; }
-html.fourutv-ten-foot .cinema-hero { height: clamp(180px,29vh,300px); }
+html.fourutv-ten-foot .cinema-hero { height: clamp(260px,43vh,480px); }
 html.fourutv-ten-foot .samtv-tv-page .tv-focusable:not(.cinema-nav-item):focus,
 html.fourutv-ten-foot .samtv-tv-page .tv-focusable:not(.cinema-nav-item):focus-visible,
 html.fourutv-ten-foot .samtv-tv-page .tv-focusable:not(.cinema-nav-item).tv-focused { outline-width: 2px !important; outline-offset: 2px; }
 .samtv-tv-detail { min-height: 100vh; }
 .samtv-tv-detail-hero { min-height: 64vh; padding: 8vh 4vw 4vh; }
-.samtv-tv-detail-hero h1 { font-size: clamp(27px,3.35vw,52px); line-height: 1.14; }
+.samtv-tv-detail-hero h1 { font-size: clamp(34px,3.9vw,66px); line-height: 1.14; }
 .samtv-tv-detail-hero .tv-detail-play { min-height: 42px; padding: 8px 18px; font-size: clamp(16px,1.5vw,21px); }
 .samtv-tv-detail-hero .tv-detail-favorite { width: 42px; height: 42px; }
 .samtv-tv-detail-hero .tv-detail-play svg, .samtv-tv-detail-hero .tv-detail-favorite svg { width: 20px; height: 20px; }
-.samtv-tv-detail .tv-detail-source-card { width: clamp(116px,12vw,180px); }
+.samtv-tv-detail .tv-detail-source-card { width: clamp(142px,13vw,210px); }
 .samtv-tv-detail .tv-detail-source-art { aspect-ratio: 4 / 3; }
 .samtv-tv-detail .tv-detail-episodes { grid-template-columns: repeat(auto-fill,minmax(125px,1fr)); gap: 8px; }
-.samtv-tv-detail .tv-detail-episodes button { min-height: 38px; font-size: clamp(13px,1.15vw,17px); line-height: 1.3; }
+.samtv-tv-detail .tv-detail-episodes button { min-height: 38px; font-size: clamp(16px,1.35vw,21px); line-height: 1.3; }
 .samtv-tv-settings { max-width: 950px; }
 .samtv-tv-settings-title { font-size: clamp(22px,2.1vw,34px); margin-bottom: 12px; }
 .samtv-tv-settings-card { padding: clamp(12px,1.5vw,22px); border-radius: 12px; }
@@ -1042,3 +1042,25 @@ html.fourutv-ten-foot .samtv-tv-category-grid > div { min-width: 0; }
 html.fourutv-ten-foot .fouru-error h2 { font-size:1.3rem; }
 html.fourutv-ten-foot .fouru-error-message,html.fourutv-ten-foot .fouru-error-button { font-size:1rem; }
 @media(prefers-reduced-motion:reduce) { .fouru-error-button { transition:none; } }
+
+/* Mid-density TV layout. Player pixel sizes remain independent. */
+html.fourutv-ten-foot .cinema-card h3 { font-size: 1.05rem; }
+html.fourutv-ten-foot .samtv-tv-category-grid .cinema-card { max-width: 215px; }
+html.fourutv-ten-foot .samtv-tv-detail-hero .tv-detail-play { min-height: 48px; font-size: clamp(18px,1.65vw,24px); }
+html.fourutv-ten-foot .samtv-tv-detail-hero .tv-detail-favorite { width: 48px; height: 48px; }
+.samtv-tv-fallback-error { min-height: 48vh; padding: 18px; }
+.samtv-tv-fallback { position: relative; padding: 0 4vw 24px; }
+.samtv-tv-poster-hero { position: relative; overflow: hidden; border-radius: 14px; margin-bottom: 20px; background: #101318; }
+.samtv-tv-hero-backdrop { position:absolute; inset:0; width:100%;height:100%;object-fit:cover;object-position:center 35%; }
+.samtv-tv-hero-shade { position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.92),rgba(0,0,0,.64) 48%,rgba(0,0,0,.25)); }
+.samtv-tv-hero-copy { position:absolute;z-index:2;left:4%;bottom:10%;width:52%;display:flex;flex-direction:column;gap:8px; }
+.samtv-tv-hero-copy h1 { font-size:clamp(28px,3vw,48px);font-weight:750;line-height:1.15; }
+.samtv-tv-hero-overview { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden; }
+.samtv-tv-hero-play,.samtv-tv-hero-arrow { display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 14px;border-radius:8px;background:rgba(255,255,255,.16);color:#fff; }
+.samtv-tv-hero-posters { position:absolute;z-index:1;right:3%;bottom:12%;width:40%;display:flex;align-items:center;justify-content:flex-end;gap:6px; }
+.samtv-tv-hero-posters img { width:18%;aspect-ratio:2/3;object-fit:cover;border-radius:7px;opacity:.72; }
+.samtv-tv-hero-posters img.is-current { opacity:1;outline:2px solid rgba(255,255,255,.8); }
+.samtv-quark-list { width:100%; }
+.samtv-quark-list .samtv-quark-list-item { width:auto;max-width:100%;background:transparent;gap:10px;border-radius:7px;padding:6px 10px; }
+.samtv-quark-list .samtv-quark-list-item > span { flex:0 1 auto; }
+.samtv-quark-list .samtv-quark-list-item:focus,.samtv-quark-list .samtv-quark-list-item:focus-visible { background:rgba(127,149,165,.13); }

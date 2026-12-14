@@ -19,6 +19,7 @@ import { TVCardMenuHandler } from '@/components/tv/TVCard';
 import TVLayout from '@/components/tv/TVLayout';
 import TVRecordMenu from '@/components/tv/TVRecordMenu';
 import TVRow from '@/components/tv/TVRow';
+import TVPosterHero from '@/components/tv/TVPosterHero';
 import { TVItem, TVSection } from '@/components/tv/types';
 
 function hrefFromKey(
@@ -292,6 +293,7 @@ export default function TVHomeClient() {
 
   return (
     <TVLayout>
+      <TVPosterHero items={sections.find(row=>row.category==='today')?.items || sections.find(row=>row.category==='newMovies')?.items || sections.find(row=>row.category==='dbHot')?.items || []}/>
       {catalogueUnavailable && <p role='status' className='mt-4 text-sm text-neutral-400'>影视推荐暂时不可用，请稍后重试。</p>}
       {loading ? (
         <div

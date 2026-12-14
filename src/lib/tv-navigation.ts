@@ -5,6 +5,14 @@ const ROUTES = /^\/tv(?:\/(?:search|movie|series|anime|variety|private(?:\/quark
 const LAST_ROUTE = '4utv_webos_last_route_v1';
 let trail: string[] = [];
 let lastBack = 0;
+const TRAIL_KEY = '4utv_tv_route_trail_v2';
+let trailLoaded = false;
+function loadTrail() {
+  if(trailLoaded)return;
+  trailLoaded=true;
+  try { const saved=JSON.parse(sessionStorage.getItem(TRAIL_KEY)||'[]'); if(Array.isArray(saved))trail=saved.filter((value:unknown):value is string=>typeof value==='string'&&tvRoute(value)===value).slice(-30); } catch { /* optional storage */ }
+}
+function saveTrail(){try{sessionStorage.setItem(TRAIL_KEY,JSON.stringify(trail));}catch{/* optional storage */}}
 
 export function isTVBackKey(event: Pick<KeyboardEvent, 'key' | 'keyCode' | 'which'>) {
   return ['Escape', 'Back', 'GoBack', 'BrowserBack'].includes(event.key) ||
@@ -30,6 +38,7 @@ export function tvRoute(href: string): string | null {
 export function rememberTVRoute(href: string) {
   const route = tvRoute(href);
   if (!route) return;
+  loadTrail();
   const previous = trail[trail.length - 1];
   if (previous !== route) {
     if (route === HOME) trail = [HOME];
@@ -38,6 +47,7 @@ export function rememberTVRoute(href: string) {
     else trail.push(route);
     if (trail.length > 30) trail = trail.slice(-30);
   }
+  saveTrail();
   try {
     // Resume using existing playback records (episode + time), not a stale
     // explicit index from the initial URL.
@@ -56,17 +66,25 @@ export function navigateTVBack(router: TVRouter) {
   const now = Date.now();
   if (now - lastBack < 250) return;
   lastBack = now;
+  loadTrail();
   const current = tvRoute(window.location.href);
   if (current === HOME) return; // Stay in app at root, Home key exits via TV OS.
   if (trail[trail.length - 1] === current) trail.pop();
   let target = trail[trail.length - 1];
   if (!target || target === current) {
     const url = new URL(window.location.href);
-    if (url.pathname === '/tv/play') {
+    if (url.pathname === '/tv/private/quark' && url.searchParams.get('id') && url.searchParams.get('id') !== '0') {
+      target = '/tv/private/quark';
+    } else if (url.pathname === '/tv/play' && url.searchParams.get('source') === 'quark-personal') {
+      const folder = url.searchParams.get('folder') || '0';
+      target = '/tv/private/quark?id=' + encodeURIComponent(folder);
+    } else if (url.pathname === '/tv/play') {
       url.pathname = '/tv/detail';
       url.searchParams.delete('index');
       target = tvRoute(url.href) || HOME;
     } else target = HOME;
   }
-  router.replace(target);
+  saveTrail();
+  if (target.startsWith('/tv/private/quark')) window.location.replace(target);
+  else router.replace(target);
 }

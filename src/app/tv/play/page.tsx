@@ -56,6 +56,7 @@ import { useTVFavorite } from '@/hooks/useTVFavorite';
 
 import { scrollTVPlayerControlIntoView } from '@/components/tv/player/focus';
 import TVNativeVideo from '@/components/tv/player/TVNativeVideo';
+import TVFallbackRecommendations, { TVFallbackSearch } from '@/components/tv/TVFallbackRecommendations';
 import { quarkFolderMedia,matchingQuarkSubtitles,subtitleToVtt,type QuarkEntry } from '@/lib/quark-tv-library.client';
 import {
   type TVEpisodePlayback,
@@ -1275,14 +1276,16 @@ function TVPlayClient() {
       <main
         data-tv-player-root
         data-tv-controls-open='true'
-        className='fixed inset-0 flex items-center justify-center bg-black p-6 text-center text-[#ededed]'
+        className='fixed inset-0 overflow-y-auto bg-black p-6 text-[#ededed]'
       >
-        <div data-tv-player-alert data-tv-focus-scope='active'>
-          <BrandError title='暂时无法播放' message={error || '播放信息不存在'}>
+        <div className='samtv-tv-fallback-error flex items-center justify-center'>
+          <BrandError title={/未找到.*播放源/.test(error) ? '暂未找到片源' : '暂时无法播放'} message={error || '播放信息不存在'} compact>
+            <TVFallbackSearch query={searchQuery || title || ''}/>
             <ErrorRetry autoFocus onClick={() => window.location.reload()} />
             <ErrorHome href='/tv' />
           </BrandError>
         </div>
+        {searchParams.get('source') !== 'quark-personal' && <TVFallbackRecommendations query={searchQuery || title || ''} stype={searchParams.get('stype')}/>}
         <TVVirtualRemote />
       </main>
     );

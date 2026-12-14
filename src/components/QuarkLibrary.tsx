@@ -46,10 +46,17 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
     return () => { active = false; };
   }, [id, page, sort, retry]);
 
-  const cycleSort = () => router.replace(directoryURL(base, id, title, orders[(orders.findIndex(o => o.value === sort) + 1) % orders.length].value));
+  const cycleSort = () => {
+    const href=directoryURL(base, id, title, orders[(orders.findIndex(o => o.value === sort) + 1) % orders.length].value);
+    if(mode==='tv')window.location.replace(href);else router.replace(href);
+  };
   // Start private playback in a fresh document, preserving the verified navigation fix.
   const openItem = (item: QuarkEntry) => {
-    if (item.folder) { router.push(directoryURL(base, item.id, item.name, sort)); return; }
+    if (item.folder) {
+      const href=directoryURL(base, item.id, item.name, sort);
+      if(mode==='tv')window.location.assign(href);else router.push(href);
+      return;
+    }
     window.location.assign('/tv/play?' + new URLSearchParams({
       source: 'quark-personal', id: item.id, folder: id,
       title: item.name.replace(/\.[^.]+$/, ''),
@@ -79,13 +86,13 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
         </div>
       </div>
       {error && <div role='alert' className='mb-3 rounded-lg bg-white/5 p-3 text-sm'><p className='text-rose-400'>{error}</p><button type='button' className={'tv-focusable mt-2 rounded-lg px-3 py-2 '+surface} onClick={()=>setRetry(n=>n+1)}>重新读取目录</button></div>}
-      <div data-tv-focus-grid='true' className={isList ? 'grid grid-cols-1 gap-2' : mode === 'tv' ? 'grid grid-cols-2 gap-2 lg:grid-cols-4' : 'grid grid-cols-2 gap-4 lg:grid-cols-3'}>
+      <div data-tv-focus-grid='true' className={isList ? 'samtv-quark-list flex flex-col items-start gap-1' : mode === 'tv' ? 'grid grid-cols-2 gap-2 lg:grid-cols-4' : 'grid grid-cols-2 gap-4 lg:grid-cols-3'}>
         {items.map(item => {
           const date = quarkEntryTimeLabel(item);
           const size = quarkEntrySizeLabel(item);
           return (
             <button type='button' key={item.id} onClick={() => openItem(item)}
-              className={'tv-focusable flex min-w-0 items-center gap-4 rounded-xl text-left '+surface+' '+(mode === 'tv' ? (isList ? 'min-h-11 px-2 py-2 text-base' : 'min-h-16 p-2 text-base') : (isList ? 'min-h-16 px-4 py-3 text-lg lg:text-xl' : 'min-h-28 p-4 text-xl'))}>
+              className={'tv-focusable flex min-w-0 items-center gap-4 rounded-xl text-left '+(isList ? 'samtv-quark-list-item ' : surface+' ') +(mode === 'tv' ? (isList ? 'min-h-11 px-2 py-2 text-base' : 'min-h-16 p-2 text-base') : (isList ? 'min-h-16 px-4 py-3 text-lg lg:text-xl' : 'min-h-28 p-4 text-xl'))}>
               {item.folder
                 ? <Folder className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0 text-amber-400'}/>
                 : <Film className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0'}/>}
@@ -138,5 +145,5 @@ function QuarkBrowser({ mode }: { mode: LibraryMode }) {
   return <Directory key={id+':'+sort} id={id} title={title} sort={sort} mode={mode} view={view} toggleView={toggleView}/>;
 }
 export default function QuarkLibrary({ mode }: { mode: LibraryMode }) {
-  return <Suspense fallback={null}><QuarkBrowser mode={mode}/></Suspense>;
+  return <Suspense fallback={<div className='p-4 text-sm' role='status'>正在打开夸克目录…</div>}><QuarkBrowser mode={mode}/></Suspense>;
 }
