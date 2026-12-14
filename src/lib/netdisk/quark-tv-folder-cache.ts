@@ -37,7 +37,8 @@ function load(key:string,id:string,page:number,sort:QuarkSort){
 
 export async function cachedQuarkFolder(scope:string,id:string,page:number,sort:QuarkSort,refresh=false){
   const redis=redisClient();
-  const key='samtv:private:quark-folder:v1:'+scope+':'+createHash('sha256').update(id).digest('hex');
+  const namespace=process.env.QUARK_TV_STORAGE_KEY?'v2':'v1';
+  const key='samtv:private:quark-folder:'+namespace+':'+scope+':'+createHash('sha256').update(id).digest('hex');
   const field=sort+':'+page;
   let generation='0';
   if(redis&&!refresh){

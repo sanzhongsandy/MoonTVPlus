@@ -2,6 +2,11 @@ name: Deploy to Cloudflare
 
 on:
   workflow_dispatch:
+    inputs:
+      migrate_quark_key:
+        description: 'Migrate existing Quark authorization to QUARK_TV_STORAGE_KEY (keep current PASSWORD)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -9,7 +14,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ permissions:
 jobs:
   deploy:
     # One-time authorized release; all other deployments remain manual.
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Remove remaining watch room consumers and retired media hooks once (2026-12-14)'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy encrypted Cloudflare secrets and staged Quark key migration once (2026-12-14)'
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Pages
 
@@ -55,9 +60,7 @@ jobs:
           echo "NEXT_PUBLIC_ENABLE_OFFLINE_DOWNLOAD=${{ secrets.NEXT_PUBLIC_ENABLE_OFFLINE_DOWNLOAD }}" >> $GITHUB_ENV
           echo "NEXT_PUBLIC_ENABLE_SOURCE_SEARCH=${{ secrets.NEXT_PUBLIC_ENABLE_SOURCE_SEARCH }}" >> $GITHUB_ENV
           echo "USERNAME=${{ secrets.USERNAME }}" >> $GITHUB_ENV
-          echo "PASSWORD=${{ secrets.PASSWORD }}" >> $GITHUB_ENV
           echo "UPSTASH_URL=${{ secrets.UPSTASH_URL }}" >> $GITHUB_ENV
-          echo "UPSTASH_TOKEN=${{ secrets.UPSTASH_TOKEN }}" >> $GITHUB_ENV
           echo "TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}" >> $GITHUB_ENV
           echo "TMDB_PROXY=${{ secrets.TMDB_PROXY }}" >> $GITHUB_ENV
           echo "TMDB_REVERSE_PROXY=${{ secrets.TMDB_REVERSE_PROXY }}" >> $GITHUB_ENV
@@ -117,9 +120,7 @@ jobs:
           append_var "NEXT_PUBLIC_ENABLE_OFFLINE_DOWNLOAD" "${{ secrets.NEXT_PUBLIC_ENABLE_OFFLINE_DOWNLOAD }}"
           append_var "NEXT_PUBLIC_ENABLE_SOURCE_SEARCH" "${{ secrets.NEXT_PUBLIC_ENABLE_SOURCE_SEARCH }}"
           append_var "USERNAME" "${{ secrets.USERNAME }}"
-          append_var "PASSWORD" "${{ secrets.PASSWORD }}"
           append_var "UPSTASH_URL" "${{ secrets.UPSTASH_URL }}"
-          append_var "UPSTASH_TOKEN" "${{ secrets.UPSTASH_TOKEN }}"
           append_var "TMDB_API_KEY" "${{ secrets.TMDB_API_KEY }}"
           append_var "TMDB_PROXY" "${{ secrets.TMDB_PROXY }}"
           append_var "TMDB_REVERSE_PROXY" "${{ secrets.TMDB_REVERSE_PROXY }}"
@@ -152,6 +153,8 @@ jobs:
               key="$(printf '%s' "${line%%=*}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
               value="$(printf '%s' "${line#*=}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
               if [ -z "$key" ]; then echo "⚠️ 跳过非法行（缺少变量名）: $line"; continue; fi
+              # Never allow custom plaintext variables to override protected bindings.
+              case "$key" in PASSWORD|UPSTASH_TOKEN|QUARK_TV_STORAGE_KEY|QUARK_TV_KEY_MIGRATION) echo 'Protected variable in VARS; remove it from VARS'; exit 1 ;; esac
               # 去掉用户自带的包裹引号
               value="${value%\"}"; value="${value#\"}"
               # 转义 TOML 基本字符串里的 \ 和 "
@@ -176,11 +179,17 @@ jobs:
       - name: TypeScript validation
         run: pnpm run typecheck
 
+      - name: Test Quark key migration
+        run: node scripts/quark-key-migration.cjs --self-test
+
       - name: Build for Cloudflare
+        env:
+          PASSWORD: ${{ secrets.PASSWORD }}
+          UPSTASH_TOKEN: ${{ secrets.UPSTASH_TOKEN }}
         run: pnpm run build:cloudflare
 
       - name: Install Wrangler
-        run: pnpm add -g wrangler@4.60.0
+        run: pnpm add -g wrangler@4.153.0
 
       - name: Run D1 Database Migrations
         run: |
@@ -210,11 +219,40 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy to Cloudflare
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
-          packageManager: pnpm
-          wranglerVersion: "4.60.0"
+      - name: Deploy encrypted runtime secrets and verify Quark key
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+          UPSTASH_TOKEN: ${{ secrets.UPSTASH_TOKEN }}
+          UPSTASH_URL: ${{ secrets.UPSTASH_URL }}
+          QUARK_TV_STORAGE_KEY: ${{ secrets.QUARK_TV_STORAGE_KEY }}
+          MIGRATE_QUARK_KEY: ${{ inputs.migrate_quark_key && 'true' || 'false' }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ "$NEXT_PUBLIC_STORAGE_TYPE" = upstash ]; then
+            node scripts/quark-key-migration.cjs
+          elif [ "$MIGRATE_QUARK_KEY" = true ]; then
+            echo 'Quark migration is supported only with Upstash'; exit 1
+          fi
+          secret_file=$(mktemp "$RUNNER_TEMP/4u2x-secrets.XXXXXX")
+          export secret_file
+          trap 'rm -f "$secret_file"' EXIT
+          node -e 'const fs=require("node:fs"); const data={PASSWORD:process.env.PASSWORD,UPSTASH_TOKEN:process.env.UPSTASH_TOKEN}; if(!data.PASSWORD||(!data.UPSTASH_TOKEN&&process.env.NEXT_PUBLIC_STORAGE_TYPE==="upstash"))throw Error("Required secrets missing"); if(!data.UPSTASH_TOKEN)delete data.UPSTASH_TOKEN; if(process.env.QUARK_TV_STORAGE_KEY)data.QUARK_TV_STORAGE_KEY=process.env.QUARK_TV_STORAGE_KEY; fs.writeFileSync(process.env.secret_file,JSON.stringify(data),{mode:0o600});'
+          # Deploy with the same binding names, but as secret_text in the new version.
+          # The old plain vars are omitted from this version, not deleted from the live version first.
+          if [ "$MIGRATE_QUARK_KEY" = true ]; then
+            printf '\nQUARK_TV_KEY_MIGRATION = "true"\n' >> wrangler.toml
+          fi
+          wrangler deploy --secrets-file "$secret_file"
+          node scripts/verify-cloudflare-secrets.cjs
+          if [ "$MIGRATE_QUARK_KEY" = true ]; then
+            node scripts/quark-key-migration.cjs --migrate
+            # Disable legacy decryption only after verified atomic migration.
+            sed -i '/^QUARK_TV_KEY_MIGRATION = /d' wrangler.toml
+            wrangler deploy --secrets-file "$secret_file"
+            node scripts/verify-cloudflare-secrets.cjs
+            MIGRATE_QUARK_KEY=false node scripts/quark-key-migration.cjs
+          fi

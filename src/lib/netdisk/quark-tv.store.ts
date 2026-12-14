@@ -31,8 +31,8 @@ function database():Pick<D1Database,'prepare'>|null {
   try {return (getCloudflareContext().env as unknown as {DB?:D1Database}).DB || null;}
   catch{return null;}
 }
-function key() {
-  const secret=process.env.QUARK_TV_STORAGE_KEY || process.env.PASSWORD;
+function key(legacy=false) {
+  const secret=legacy?process.env.PASSWORD:(process.env.QUARK_TV_STORAGE_KEY || process.env.PASSWORD);
   if(!secret)throw Error('TV_STORAGE_KEY_MISSING');
   return createHash('sha256').update('samtv-quark-tv-v1\0'+secret).digest();
 }
@@ -44,8 +44,16 @@ function encrypt(state:TVState) {
 }
 function decrypt(blob:string):TVState {
   const [iv,tag,data]=blob.split('.').map(x=>Buffer.from(x,'base64'));
-  const d=createDecipheriv('aes-256-gcm',key(),iv);d.setAuthTag(tag);
-  return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString('utf8')) as TVState;
+  const read=(legacy=false)=>{
+    const d=createDecipheriv('aes-256-gcm',key(legacy),iv);d.setAuthTag(tag);
+    return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString('utf8')) as TVState;
+  };
+  try{return read();}catch(error){
+    // Enabled only for the explicit, temporary key migration deployment.
+    // Once migrated, an invalid independent key must fail closed.
+    if(process.env.QUARK_TV_STORAGE_KEY && process.env.QUARK_TV_KEY_MIGRATION==='true')return read(true);
+    throw error;
+  }
 }
 // Dedicated key, separate from public/admin config and normal user settings.
 const REDIS_KEY='samtv:private:quark-tv-auth:v1';
