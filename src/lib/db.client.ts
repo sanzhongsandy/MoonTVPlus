@@ -969,6 +969,7 @@ export async function savePlayRecord(
     );
 
     // 异步同步到数据库
+    const owner=getAuthInfoFromBrowserCookie()?.username;
     try {
       await fetchWithAuth('/api/playrecords', {
         method: 'POST',
@@ -976,6 +977,7 @@ export async function savePlayRecord(
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ key, record }),
+        keepalive: true,
       });
     } catch (err) {
       // 播放记录以用户体验为优先：保留已经写入的本地缓存，避免切集后记忆进度被回滚。
@@ -983,12 +985,14 @@ export async function savePlayRecord(
 
       // 后台再尝试补一次，不打断当前播放流程。
       window.setTimeout(() => {
+        if(!owner||getAuthInfoFromBrowserCookie()?.username!==owner||cacheManager.getCachedPlayRecords()?.[key]?.save_time!==record.save_time)return;
         fetchWithAuth('/api/playrecords', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ key, record }),
+          keepalive: true,
         }).catch((retryErr) => {
           console.warn('播放记录后台重试失败:', retryErr);
         });

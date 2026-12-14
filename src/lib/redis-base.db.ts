@@ -101,9 +101,11 @@ export abstract class BaseRedisStorage implements IStorage {
     key: string,
     record: PlayRecord
   ): Promise<void> {
-    await this.withRetry(() =>
+    const added = await this.withRetry(() =>
       this.adapter.hSet(this.prHashKey(userName), key, JSON.stringify(record))
     );
+    // Existing fields cannot increase the size of the history.
+    if (added > 0) await this.cleanupOldPlayRecords(userName);
   }
 
   async getAllPlayRecords(
@@ -191,9 +193,7 @@ export abstract class BaseRedisStorage implements IStorage {
 
       // 删除最旧的记录
       const recordsToDelete = sortedRecords.slice(0, deleteCount);
-      for (const [key] of recordsToDelete) {
-        await this.deletePlayRecord(userName, key);
-      }
+      await this.deletePlayRecords(userName, recordsToDelete.map(([key])=>key));
 
       console.log(`已删除用户 ${userName} 的 ${deleteCount} 条最旧播放记录`);
     } catch (error) {

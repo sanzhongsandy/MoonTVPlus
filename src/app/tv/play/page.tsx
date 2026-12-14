@@ -407,6 +407,8 @@ function TVPlayClient() {
   const skippedOutroRef = useRef('');
   const manualPlaybackParamsRef = useRef<string | null>(null);
   const progressSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const flushProgressRef=useRef<(() => void)|null>(null);
+  const startedPlaybackRef=useRef(false);
   const lastSavedRef = useRef<{
     source: string;
     id: string;
@@ -574,6 +576,7 @@ function TVPlayClient() {
       setPlaybackError(false);
       setDirectDiagnostic('');
       setNativeTest(false);
+      startedPlaybackRef.current=false;
       timeRef.current = { current: startTime, duration: 0 };
       setTime(timeRef.current);
       if (!detail.episodes?.[episodeIndex]) {
@@ -623,7 +626,7 @@ function TVPlayClient() {
   }, [detail?.source, detail?.id]);
 
   const folderIndex=folderMedia?.files.findIndex(x=>x.id===id)??-1;
-  const goQuarkFile=(index:number)=>{const file=folderMedia?.files[index];if(!file||file.id===id||!folder)return;setShowEpisodes(false);router.replace('/tv/play?source=quark-personal&id='+encodeURIComponent(file.id)+'&folder='+encodeURIComponent(folder)+'&title='+encodeURIComponent(file.name.replace(/\.[^.]+$/,'')));};
+  const goQuarkFile=(index:number)=>{const file=folderMedia?.files[index];if(!file||file.id===id||!folder)return;flushProgressRef.current?.();setShowEpisodes(false);router.replace('/tv/play?source=quark-personal&id='+encodeURIComponent(file.id)+'&folder='+encodeURIComponent(folder)+'&title='+encodeURIComponent(file.name.replace(/\.[^.]+$/,'')));};
   const switchQuality=(label:string)=>{if(playback?.label===label)return;setStartTime(timeRef.current.current);setPreferredQuality(label);setRetryNonce(x=>x+1);setShowEpisodes(false);};
   const chooseNativeSubtitle=(index:number)=>{subtitleRequest.current++;setSelectedSubtitle(index);setSubtitleUrl(undefined);const video=document.querySelector<HTMLVideoElement>('[data-tv-player-root] video');if(video)for(let i=0;i<video.textTracks.length;i++)video.textTracks[i].mode=i===index?'showing':'disabled';setSubtitleMessage(index<0?'字幕已关闭':'已选择内嵌字幕');};
   const loadSubtitle=async(read:()=>Promise<{name:string;text:string}>)=>{const seq=++subtitleRequest.current;setSubtitleMessage('正在读取字幕…');try{const data=await read();const vtt=subtitleToVtt(data.text,data.name);if(seq!==subtitleRequest.current)return;setSelectedSubtitle(null);setSubtitleUrl(URL.createObjectURL(new Blob([vtt],{type:'text/vtt'})));setSubtitleMessage(data.name);setShowEpisodes(false);}catch(e){if(seq===subtitleRequest.current)setSubtitleMessage(e instanceof Error?e.message:'字幕读取失败');}};
@@ -632,6 +635,8 @@ function TVPlayClient() {
     if(detail.source==='quark-personal'&&folderIndex>=0){goQuarkFile(folderIndex+next-episodeIndex);return;}
     const max = detail.episodes.length - 1;
     const target = Math.max(0, Math.min(max, next));
+    if(target===episodeIndex)return;
+    flushProgressRef.current?.();
     setStartTime(0);
     setEpisodeIndex(target);
     setEpisodePage(Math.floor(target / 30));
@@ -682,7 +687,7 @@ function TVPlayClient() {
   useEffect(() => {
     if (loading || !detail) return;
     const line = getActiveTVBoxBridgeLine(detail)?.name;
-    const saveProgress = (saveLine = false) => {
+    const saveProgress = (force = false) => {
       const playTime = Number.isFinite(timeRef.current.current)
         ? Math.floor(timeRef.current.current || 0)
         : 0;
@@ -691,7 +696,7 @@ function TVPlayClient() {
         : 0;
 
       // 参考 /play：无有效进度时不保存；同一秒/同一集重复触发不保存，避免网络里刷 /api/playrecords。
-      if (!saveLine && playTime <= 0 && totalTime <= 0) return;
+      if (!startedPlaybackRef.current || playTime <= 0 || totalTime <= 0) return;
 
       const last = lastSavedRef.current;
       if (
@@ -700,7 +705,7 @@ function TVPlayClient() {
         last.id === detail.id &&
         last.index === episodeIndex + 1 &&
         last.line === line &&
-        last.playTime === playTime &&
+        (last.playTime === playTime || (!force && Math.abs(last.playTime-playTime)<5)) &&
         last.totalTime === totalTime
       ) {
         return;
@@ -735,21 +740,22 @@ function TVPlayClient() {
         .catch(() => undefined);
     };
 
-    if (line) saveProgress(true);
+    flushProgressRef.current=()=>saveProgress(true);
     const timer = window.setInterval(() => {
       saveProgress();
-    }, 20000);
+    }, 60000);
     const onHidden = () => {
-      if (document.hidden) saveProgress();
+      if (document.hidden) saveProgress(true);
     };
-    const onPageHide = () => saveProgress();
+    const onPageHide = () => saveProgress(true);
     document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', onPageHide);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);
-      saveProgress();
+      saveProgress(true);
+      flushProgressRef.current=null;
     };
   }, [detail, episodeIndex, title, startTime, loading]);
 
@@ -1337,7 +1343,7 @@ function TVPlayClient() {
           poster={backdrop}
           title={detail.title}
           onTime={onTime}
-          onEnded={()=>{if(detail.source==='quark-personal'&&autoNext&&folderIndex>=0)goQuarkFile(folderIndex+1);}}
+          onEnded={()=>{flushProgressRef.current?.();if(detail.source==='quark-personal'&&autoNext&&folderIndex>=0)goQuarkFile(folderIndex+1);}}
           subtitleUrl={subtitleUrl}
           command={toggleCommand}
           startTime={startTime}
@@ -1369,7 +1375,7 @@ function TVPlayClient() {
             setPlaybackError(true);
             setShowEpisodes(false);
           }}
-          onPlayingChange={setIsPlaying}
+          onPlayingChange={(playing)=>{if(playing)startedPlaybackRef.current=true;else if(startedPlaybackRef.current)flushProgressRef.current?.();setIsPlaying(playing);}}
           onBufferingChange={setIsBuffering}
           adFilterEnabled={adFilterEnabled && !['quark-personal','local-alist'].includes(detail.source)}
           adFilterSource={detail.source}

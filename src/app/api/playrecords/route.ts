@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { BaseRedisStorage } from '@/lib/redis-base.db';
 import { PlayRecord } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -113,12 +114,11 @@ export async function POST(request: NextRequest) {
 
     await db.savePlayRecord(authInfo.username, source, id, finalRecord);
 
-    // 异步清理旧的播放记录（不阻塞响应）
-    (db as any).storage
-      .cleanupOldPlayRecords(authInfo.username)
-      .catch((err: Error) => {
-        console.error('异步清理播放记录失败:', err);
-      });
+    // Redis storage checks history only when HSET creates a field.
+    const storage=(db as any).storage;
+    if(!(storage instanceof BaseRedisStorage)&&typeof storage.cleanupOldPlayRecords==='function'){
+      await storage.cleanupOldPlayRecords(authInfo.username).catch((err:Error)=>console.error('清理播放记录失败:',err));
+    }
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (err) {
@@ -197,12 +197,7 @@ export async function DELETE(request: NextRequest) {
       // 未提供 key，则清空全部播放记录
       // 目前 DbManager 没有对应方法，这里直接遍历删除
       const all = await db.getAllPlayRecords(username);
-      await Promise.all(
-        Object.keys(all).map(async (k) => {
-          const [s, i] = k.split('+');
-          if (s && i) await db.deletePlayRecord(username, s, i);
-        })
-      );
+      await db.deletePlayRecords(username,Object.keys(all));
     }
 
     return NextResponse.json({ success: true }, { status: 200 });

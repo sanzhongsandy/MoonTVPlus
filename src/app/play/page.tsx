@@ -6818,6 +6818,7 @@ function PlayPageClient() {
       playbackRateRestoreWindowUntilRef.current = Date.now() + 8000;
 
       saveCurrentEpisodeLocalProgressOnly();
+      void saveCurrentPlayProgress();
     }
 
     suppressPlayRecordJumpOnNextEpisodeChangeRef.current = true;
@@ -7682,6 +7683,7 @@ function PlayPageClient() {
       return;
     }
 
+    lastSavedPlayRecordKeyRef.current = saveKey;
     try {
       saveLocalEpisodeProgress(
         episodeProgressContentKey,
@@ -7715,7 +7717,6 @@ function PlayPageClient() {
         line: getActiveTVBoxBridgeLine(detailRef.current)?.name,
       });
 
-      lastSavedPlayRecordKeyRef.current = saveKey;
       lastSaveTimeRef.current = Date.now();
       console.log('播放进度已保存:', {
         title: videoTitleRef.current,
@@ -7724,6 +7725,7 @@ function PlayPageClient() {
         progress: `${Math.floor(currentTime)}/${Math.floor(duration)}`,
       });
     } catch (err) {
+      if(lastSavedPlayRecordKeyRef.current===saveKey)lastSavedPlayRecordKeyRef.current=null;
       console.error('保存播放进度失败:', err);
     }
   };
@@ -9727,6 +9729,7 @@ function PlayPageClient() {
         });
 
         artPlayerRef.current.on('video:ended', () => {
+          void saveCurrentPlayProgress();
           releaseWakeLock();
         });
 
@@ -10753,7 +10756,7 @@ function PlayPageClient() {
           const now = Date.now();
           let interval = 5000;
           if (process.env.NEXT_PUBLIC_STORAGE_TYPE === 'upstash') {
-            interval = 20000;
+            interval = 60000;
           }
           if (now - lastSaveTimeRef.current > interval) {
             saveCurrentPlayProgress();

@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Play, Star } from 'lucide-react';
+import { Ban, Cloud, Play, Star } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { isTVRemoteMenuKey } from '@/lib/tv-remote-core';
@@ -26,13 +26,14 @@ export default function TVCard({
   focusId?: string;
 }) {
   const router = useRouter();
+  const isQuark=item.id.startsWith('quark-personal+') || Boolean(item.href && /^\/tv\/play\?/.test(item.href) && new URLSearchParams(item.href.split('?')[1]).get('source')==='quark-personal');
   const poster = item.poster ? processImageUrl(item.poster) : '';
   const rating = !!item.rate && /^\d+(\.\d+)?$/.test(item.rate);
   const progress = item.rate?.endsWith('%')
     ? Math.min(100, Math.max(0, parseFloat(item.rate)))
     : null;
   const metadata = [
-    item.year,
+    isQuark ? '夸克' : item.year,
     item.origin === 'live'
       ? '直播'
       : item.type === 'movie'
@@ -101,6 +102,8 @@ export default function TVCard({
             decoding='async'
             className='h-full w-full object-cover'
           />
+        ) : isQuark ? (
+          <div className='samtv-quark-history-poster'><Cloud aria-hidden='true'/><span>夸克</span><small>私人云盘</small></div>
         ) : (
           <div className='flex h-full w-full items-center justify-center text-[#8d8d93]'>
             {!item.isInvalid && (

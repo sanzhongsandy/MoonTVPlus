@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cache } from 'react';
 
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getConfig } from '@/lib/config';
@@ -68,7 +69,7 @@ async function getUserFeatureAccessMap(username: string): Promise<FeatureAccessM
   }, {} as FeatureAccessMap);
 }
 
-export async function getUserFeatureAccess(username?: string | null): Promise<FeatureAccessMap> {
+export const getUserFeatureAccess = cache(async function(username?: string | null): Promise<FeatureAccessMap> {
   if (!username) return createEmptyFeatureAccessMap();
   try {
     return await getUserFeatureAccessMap(username);
@@ -78,7 +79,7 @@ export async function getUserFeatureAccess(username?: string | null): Promise<Fe
       ? createFullFeatureAccessMap(username)
       : createEmptyFeatureAccessMap();
   }
-}
+});
 
 export async function hasFeaturePermission(
   username: string,

@@ -411,6 +411,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       }
 
       onBeforeNavigate?.();
+      if(actualSource==='quark-personal'&&actualId){window.location.assign('/tv/play?'+new URLSearchParams({source:actualSource,id:actualId,title:actualTitle}).toString());return;}
 
       if (origin === 'live' && actualSource && actualId) {
         // 直播内容跳转到直播页面
@@ -1021,7 +1022,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
             {/* 仅图片层做圆角裁剪 */}
             <div className='absolute inset-0 overflow-hidden rounded-lg'>
               {/* 骨架屏 */}
-              {!isLoading && !isDirectPlaySource && (
+              {!isLoading && !isDirectPlaySource && actualSource!=='quark-personal' && (
                 <ImagePlaceholder
                   aspectRatio={
                     orientation === 'horizontal'
@@ -1030,7 +1031,9 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
                   }
                 />
               )}
-              {isDirectPlaySource ? (
+              {actualSource==='quark-personal'&&!actualPoster ? (
+                <div className='samtv-quark-history-poster'><Cloud aria-hidden='true'/><span>夸克</span><small>私人云盘</small></div>
+              ) : isDirectPlaySource ? (
                 <div className='absolute inset-0 flex items-center justify-center bg-gray-200/80 dark:bg-gray-700/80'>
                   <Link className='w-8 h-8 text-blue-500' />
                 </div>

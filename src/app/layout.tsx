@@ -4,6 +4,7 @@ import TVSessionProvider from '@/components/tv/TVSessionProvider';
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import { cookies } from 'next/headers';
+import { cache } from 'react';
 
 import './globals.css';
 
@@ -24,6 +25,7 @@ import TopProgressBar from '../components/TopProgressBar';
 import { DownloadProvider } from '../contexts/DownloadContext';
 
 const inter = Inter({ subsets: ['latin'] });
+const getRenderConfig=cache(getConfig);
 export const dynamic = 'force-dynamic';
 
 // Keep user-defined custom names, migrate the previous brand at display time.
@@ -32,7 +34,7 @@ const brandName = (name?: string) => !name || /^(SamTV|MoonTVPlus)$/i.test(name.
 // 动态生成 metadata，支持配置更新后的标题变化
 export async function generateMetadata(): Promise<Metadata> {
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
-  const config = await getConfig();
+  const config = await getRenderConfig();
   let siteName = brandName(process.env.NEXT_PUBLIC_SITE_NAME);
   if (storageType !== 'localstorage') {
     siteName = brandName(config.SiteConfig.SiteName);
@@ -134,7 +136,8 @@ export default async function RootLayout({
   // 特殊源名单：供客户端按入口隔离收藏与播放记录。
   // 入口开关是本机 cookie，与存储模式无关，所以 localstorage 模式也要注入；
   // getConfig() 有模块级缓存，generateMetadata 里已经调过一次，这里不产生额外读取。
-  const specialSourceApis = (await getConfig()).SpecialSourceApis || [];
+  const renderConfig=await getRenderConfig();
+  const specialSourceApis = renderConfig.SpecialSourceApis || [];
   let userFeatureAccess =
     storageType === 'localstorage'
       ? await getUserFeatureAccess(process.env.USERNAME || 'localstorage-owner')
@@ -149,7 +152,7 @@ export default async function RootLayout({
     const authInfo = parseAuthInfo(cookieStore.get('auth')?.value);
     userFeatureAccess = await getUserFeatureAccess(authInfo?.username);
 
-    const config = await getConfig();
+    const config = renderConfig;
     siteName = brandName(config.SiteConfig.SiteName);
     announcement = config.SiteConfig.Announcement;
     announcementDisplayMode =

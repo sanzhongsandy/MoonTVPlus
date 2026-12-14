@@ -14,7 +14,7 @@ interface CachedUserInfo {
 
 class UserInfoCache {
   private cache: Map<string, CachedUserInfo> = new Map();
-  private readonly TTL = 6 * 60 * 60 * 1000; // 6小时过期
+  private readonly TTL = 30 * 1000; // Keep permission changes bounded.
 
   get(username: string): CachedUserInfo | null {
     const cached = this.cache.get(username);
@@ -30,6 +30,7 @@ class UserInfoCache {
   }
 
   set(username: string, userInfo: Omit<CachedUserInfo, 'cachedAt'>): void {
+    if(this.cache.size>=256&&!this.cache.has(username)){const first=this.cache.keys().next().value;if(first!==undefined)this.cache.delete(first);}
     this.cache.set(username, {
       ...userInfo,
       cachedAt: Date.now(),
