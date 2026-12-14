@@ -6,6 +6,7 @@ const http = require('node:http');
 const { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
+const path = require('node:path');
 
 const REDIS_KEY = 'samtv:private:quark-tv-auth:v1';
 const API = 'https://open-api-drive.quark.cn';
@@ -98,6 +99,7 @@ const messages={
   WRITE_VERIFICATION_CHANGED:'写入后记录发生变化，请先检查线上状态，不要直接重试',
   UPSTASH_COMMAND_FAILED:'Upstash 命令失败', CONFIRM_REJECTED:'扫码确认被拒绝，请重新授权',
   TOKEN_REJECTED:'令牌交换被拒绝，未上传任何数据', USER_REJECTED:'账户校验被拒绝，未上传任何数据',
+  KEYCHAIN_UNAVAILABLE:'未安装 macOS 钥匙串助手，请手动填写配置', KEYCHAIN_EMPTY:'钥匙串尚未保存配置', KEYCHAIN_FAILED:'钥匙串操作失败或未获授权',
   BUSY:'操作进行中', BAD_REQUEST:'请求格式错误'
 };
 function publicError(e){
@@ -127,36 +129,62 @@ function selfTest(){
     console.log('Self-test passed (encryption, wrong key, URL validation, CAS, readback).');
   })();
 }
+// Optional native macOS Keychain helper. Credentials travel through stdin/stdout,
+// never command-line arguments, logs, localStorage or the browser's saved config.
+const keychainHelper=process.platform==='darwin'&&process.env.QUARK_AUTH_KEYCHAIN_HELPER;
+function keychain(action,config){
+  if(!keychainHelper||!path.isAbsolute(keychainHelper))return Promise.reject(Error('KEYCHAIN_UNAVAILABLE'));
+  return new Promise((resolve,reject)=>{
+    const child=spawn(keychainHelper,[action],{stdio:['pipe','pipe','ignore']});
+    let parts=[],size=0,done=false;
+    const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);error?reject(error):resolve(value);};
+    const timer=setTimeout(()=>{child.kill();finish(Error('KEYCHAIN_FAILED'));},60000);
+    child.on('error',()=>finish(Error('KEYCHAIN_FAILED')));
+    child.stdout.on('data',part=>{size+=part.length;if(size>32768){child.kill();finish(Error('KEYCHAIN_FAILED'));}else parts.push(part);});
+    child.stdin.on('error',()=>{});
+    child.on('close',code=>{
+      if(code===4)return finish(Error('KEYCHAIN_EMPTY'));
+      if(code!==0)return finish(Error('KEYCHAIN_FAILED'));
+      try{finish(null,action==='get'?JSON.parse(Buffer.concat(parts).toString('utf8')):true);}
+      catch{finish(Error('KEYCHAIN_FAILED'));}
+    });
+    child.stdin.end(config?JSON.stringify(config):undefined);
+  });
+}
 function html(nonce){
-  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>4U2X · 本地夸克授权</title><style nonce="'+nonce+'">*{box-sizing:border-box}body{margin:0;background:#101319;color:#f1f5f9;font:16px system-ui,sans-serif}main{max-width:530px;margin:36px auto;padding:24px}h1{font-size:26px;margin:0 0 8px}p,small{color:#aab4c3;line-height:1.55}label{display:block;margin:15px 0 6px}input{width:100%;padding:13px;border:1px solid #364152;border-radius:10px;background:#1a202a;color:#fff;font:inherit}button{background:#d71920;color:#fff;border:0;border-radius:10px;padding:13px 18px;font:inherit;font-weight:600;margin:12px 0;cursor:pointer}button:disabled{opacity:.45}#qr{display:block;width:min(280px,100%);height:auto;margin:16px auto;border-radius:12px}#qr[hidden]{display:none}#status{white-space:pre-wrap;min-height:28px;color:#dbeafe}section{border:1px solid #303846;background:#171c25;border-radius:16px;padding:20px;margin-top:20px}</style><main><h1>4U2X · 夸克授权</h1><p>仅本机运行 · 不需要 SamTV 项目</p><section><form id="form" autocomplete="off"><label for="url">Upstash REST URL</label><input id="url" type="url" required placeholder="https://xxxxx.upstash.io"><label for="token">Upstash REST Token</label><input id="token" type="password" required autocomplete="off"><label for="key">云端加密密钥</label><input id="key" type="password" required autocomplete="off"><button id="start" type="submit">生成二维码</button></form><small>复用已有云端客户端配置；不会自动覆盖授权。</small></section><section><img id="qr" alt="夸克扫码授权二维码" hidden><button id="confirm" disabled>完成扫码</button> <button id="upload" disabled>加密并同步到 Upstash</button><p id="status" role="status">请输入连接信息。</p></section><small>扫码后先验证账户；只有点击同步才写入 Redis。授权使用现有 HTTPS 令牌交换服务。完成后关闭工具即可。</small></main><script nonce="'+nonce+'">const $=id=>document.getElementById(id);let busy=false;async function call(action,data={}){if(busy)return null;busy=true;const buttons=[...document.querySelectorAll("button")],disabled=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);try{const r=await fetch("/action",{method:"POST",headers:{"Content-Type":"application/json","X-Local-Session":"'+nonce+'"},body:JSON.stringify({action,...data}),cache:"no-store"});const result=await r.json();if(!r.ok)throw Error(result.error||"操作失败");return result}catch(e){$("status").textContent=e.message;return null}finally{buttons.forEach((b,i)=>b.disabled=disabled[i]);busy=false}}$("form").addEventListener("submit",async e=>{e.preventDefault();$("qr").hidden=true;$("confirm").disabled=true;$("upload").disabled=true;$("status").textContent="正在读取云端配置并生成二维码…";const r=await call("start",{url:$("url").value,token:$("token").value,key:$("key").value});if(r){$("token").value="";$("key").value="";$("qr").src=r.qr;$("qr").hidden=false;$("confirm").disabled=false;$("status").textContent="请使用夸克 APP 扫码确认（3 分钟内）。"}});$("confirm").onclick=async()=>{$("status").textContent="正在校验账户…";const r=await call("confirm");if(r){if(r.pending){$("status").textContent="尚未完成扫码，请在手机确认后再点击。"}else{$("qr").hidden=true;$("confirm").disabled=true;$("upload").disabled=false;$("status").textContent="授权校验成功。确认后可同步至 Upstash。"}}};$("upload").onclick=async()=>{if(!window.confirm("使用刚刚授权的账户替换现有云端夸克授权？"))return;$("status").textContent="正在加密同步…";const r=await call("upload");if(r){$("upload").disabled=true;$("status").textContent="同步成功并已回读验证。Cloud revision: "+r.revision+"。可以关闭工具。"}};</script></html>';
+  return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>4U2X · 本地夸克授权</title><style nonce="'+nonce+'">*{box-sizing:border-box}body{margin:0;background:#101319;color:#f1f5f9;font:16px system-ui,sans-serif}main{max-width:530px;margin:36px auto;padding:24px}h1{font-size:26px;margin:0 0 8px}p,small{color:#aab4c3;line-height:1.55}label{display:block;margin:15px 0 6px}input{width:100%;padding:13px;border:1px solid #364152;border-radius:10px;background:#1a202a;color:#fff;font:inherit}button{background:#d71920;color:#fff;border:0;border-radius:10px;padding:13px 18px;font:inherit;font-weight:600;margin:12px 0;cursor:pointer}button:disabled{opacity:.45}#qr{display:block;width:min(280px,100%);height:auto;margin:16px auto;border-radius:12px}#qr[hidden]{display:none}.remember{display:flex;align-items:center;gap:8px}.remember input{width:auto}#saved,#forget,#quit{background:#2b3441}#status{white-space:pre-wrap;min-height:28px;color:#dbeafe}section{border:1px solid #303846;background:#171c25;border-radius:16px;padding:20px;margin-top:20px}</style><main><h1>4U2X · 夸克授权</h1><p>仅本机运行 · 不需要 SamTV 项目</p><section><form id="form" autocomplete="off"><label for="url">Upstash REST URL</label><input id="url" type="url" required placeholder="https://xxxxx.upstash.io"><label for="token">Upstash REST Token</label><input id="token" type="password" required autocomplete="off"><label for="key">云端加密密钥</label><input id="key" type="password" required autocomplete="off"><label class="remember"><input id="remember" type="checkbox">同步成功后保存到 macOS 钥匙串</label><button id="start" type="submit">生成二维码</button> <button id="saved" type="button">使用已保存配置</button> <button id="forget" type="button">清除已保存配置</button></form><small>复用已有云端客户端配置；不会自动覆盖授权。钥匙串功能仅在 macOS App 中可用。</small></section><section><img id="qr" alt="夸克扫码授权二维码" hidden><button id="confirm" disabled>完成扫码</button> <button id="upload" disabled>加密并同步到 Upstash</button><p id="status" role="status">请输入连接信息，或使用已保存配置。</p><button id="quit" type="button">退出工具</button></section><small>扫码后先验证账户；只有点击同步才写入 Redis。授权使用现有 HTTPS 令牌交换服务。完成后关闭工具即可。</small></main><script nonce="'+nonce+'">const $=id=>document.getElementById(id);let busy=false;async function call(action,data={}){if(busy)return null;busy=true;const buttons=[...document.querySelectorAll("button")],disabled=buttons.map(b=>b.disabled);buttons.forEach(b=>b.disabled=true);try{const r=await fetch("/action",{method:"POST",headers:{"Content-Type":"application/json","X-Local-Session":"'+nonce+'"},body:JSON.stringify({action,...data}),cache:"no-store"});const result=await r.json();if(!r.ok)throw Error(result.error||"操作失败");return result}catch(e){$("status").textContent=e.message;return null}finally{buttons.forEach((b,i)=>b.disabled=disabled[i]);busy=false}}$("form").addEventListener("submit",async e=>{e.preventDefault();$("qr").hidden=true;$("confirm").disabled=true;$("upload").disabled=true;$("status").textContent="正在读取云端配置并生成二维码…";const r=await call("start",{url:$("url").value,token:$("token").value,key:$("key").value,remember:$("remember").checked});if(r){$("token").value="";$("key").value="";$("qr").src=r.qr;$("qr").hidden=false;$("confirm").disabled=false;$("status").textContent="请使用夸克 APP 扫码确认（3 分钟内）。"}});$("saved").onclick=async()=>{$("qr").hidden=true;$("confirm").disabled=true;$("upload").disabled=true;$("status").textContent="正在从钥匙串读取配置…";const r=await call("start",{saved:true});if(r){$("token").value="";$("key").value="";$("qr").src=r.qr;$("qr").hidden=false;$("confirm").disabled=false;$("status").textContent="请使用夸克 APP 扫码确认（3 分钟内）。"}};$("forget").onclick=async()=>{if(!window.confirm("仅删除本机钥匙串配置？不会修改云端授权。"))return;const r=await call("forget");if(r)$("status").textContent="本机保存的配置已清除。"};$("quit").onclick=async()=>{const r=await call("quit");if(r){document.querySelectorAll("button,input").forEach(x=>x.disabled=true);$("qr").hidden=true;$("status").textContent="本地服务已退出，可以关闭此页面。"}};$("confirm").onclick=async()=>{$("status").textContent="正在校验账户…";const r=await call("confirm");if(r){if(r.pending){$("status").textContent="尚未完成扫码，请在手机确认后再点击。"}else{$("qr").hidden=true;$("confirm").disabled=true;$("upload").disabled=false;$("status").textContent="授权校验成功。确认后可同步至 Upstash。"}}};$("upload").onclick=async()=>{if(!window.confirm("使用刚刚授权的账户替换现有云端夸克授权？"))return;$("status").textContent="正在加密同步…";const r=await call("upload");if(r){$("upload").disabled=true;$("status").textContent="同步成功并已回读验证。Cloud revision: "+r.revision+(r.keychainSaved===true?"。配置已存入钥匙串。":r.keychainSaved===false?"。云端同步成功，但钥匙串保存失败。":"。")+" 点击退出工具即可结束本地服务。"}};</script></html>';
 }
 async function main(){
   if(process.argv.includes('--self-test'))return selfTest();
-  if(typeof fetch!=='function')throw Error('Requires Node.js 20+');
+  if(typeof fetch!=='function'||Number(process.versions.node.split('.')[0])<20)throw Error('Requires Node.js 20+');
   const nonce=randomBytes(24).toString('hex');
-  let session=null,busy=false,origin,host;
+  let session=null,busy=false,origin,host,lastActivity=Date.now();
+  const shutdown=()=>{session=null;server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),1000).unref();};
   const server=http.createServer(async(req,res)=>{
     const send=(status,body,type='application/json; charset=utf-8')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"});res.end(type.startsWith('application/json')?JSON.stringify(body):body);};
     if(req.headers.host!==host)return send(403,{error:'Forbidden'});
     if(req.method==='GET'&&req.url==='/')return send(200,html(nonce),'text/html; charset=utf-8');
     if(req.method!=='POST'||req.url!=='/action'||req.headers.origin!==origin||req.headers['x-local-session']!==nonce)return send(403,{error:'Forbidden'});
     if(busy)return send(409,{error:messages.BUSY});
-    busy=true;
+    busy=true;lastActivity=Date.now();
     try{
       let length=0,parts=[];
       for await(const part of req){length+=part.length;if(length>32768)throw Error('BAD_REQUEST');parts.push(part);}
       const body=JSON.parse(Buffer.concat(parts).toString('utf8'));
+      if(body.action==='quit'){res.once('finish',()=>setTimeout(shutdown,100));return send(200,{ok:true});}
+      if(body.action==='forget'){await keychain('delete');return send(200,{ok:true});}
       if(body.action==='start'){
         session=null;
-        if(!valid(body.key,8192)||!valid(body.token,8192))throw Error('MISSING_CONFIG');
-        const redis=makeRedis(body.url,body.token),old=await redis('GET',REDIS_KEY);
-        const {rev,state:p}=cloudRecord(old,body.key);
+        const config=body.saved===true?await keychain('get'):{url:body.url,token:body.token,key:body.key};
+        if(!config||!valid(config.key,8192)||!valid(config.token,8192)||!valid(config.url,2048))throw Error('MISSING_CONFIG');
+        const redis=makeRedis(config.url,config.token),old=await redis('GET',REDIS_KEY);
+        const {rev,state:p}=cloudRecord(old,config.key);
         const profile={clientId:p.clientId,signKey:p.signKey,deviceId:p.deviceId};
         const qr=await signed(profile,'/oauth/authorize',{auth_type:'code',client_id:profile.clientId,scope:'netdisk',qrcode:'1',qr_width:'460',qr_height:'460'},undefined,'QR');
         if(!valid(qr.query_token,8192)||typeof qr.qr_data!=='string'||qr.qr_data.length>512000||!/^[A-Za-z0-9+/=\r\n]+$/.test(qr.qr_data))throw Error('QR_INVALID');
         const bytes=Buffer.from(qr.qr_data,'base64'),jpeg=bytes[0]===255&&bytes[1]===216,png=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71;
         if(!jpeg&&!png)throw Error('QR_INVALID');
-        session={redis,old,rev,secret:body.key,profile,query:qr.query_token,until:Date.now()+180000,state:null};
+        session={redis,old,rev,secret:config.key,profile,query:qr.query_token,until:Date.now()+180000,state:null,remember:body.saved!==true&&body.remember===true?config:null};
         return send(200,{qr:'data:image/'+(jpeg?'jpeg':'png')+';base64,'+bytes.toString('base64')});
       }
       if(body.action==='confirm'){
@@ -173,8 +201,11 @@ async function main(){
       if(body.action==='upload'){
         if(!session?.state)throw Error('NOT_READY');
         const revision=await upload(session);
+        const remember=session.remember;
         session=null;
-        return send(200,{revision});
+        let keychainSaved;
+        if(remember){try{await keychain('put',remember);keychainSaved=true;}catch{keychainSaved=false;}}
+        return send(200,{revision,keychainSaved});
       }
       throw Error('BAD_REQUEST');
     }catch(e){return send(400,{error:publicError(e)});}finally{busy=false;}
@@ -186,6 +217,8 @@ async function main(){
     if(command){const child=spawn(command,[origin],{stdio:'ignore'});child.on('error',()=>{});child.unref();}
   });
   server.on('error',()=>{console.error('Local server could not start');process.exitCode=1;});
-  process.on('SIGINT',()=>{session=null;server.close(()=>process.exit(0));});
+  setInterval(()=>{if(!busy&&Date.now()-lastActivity>10*60*1000)shutdown();},30000).unref();
+  process.on('SIGINT',shutdown);
+  process.on('SIGTERM',shutdown);
 }
 main().catch(e=>{console.error(publicError(e));process.exitCode=1;});
