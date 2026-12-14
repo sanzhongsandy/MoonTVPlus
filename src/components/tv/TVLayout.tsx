@@ -64,7 +64,11 @@ export default function TVLayout({
             aria-label='电视导航'
             className='flex min-h-0 flex-1 flex-col overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
           >
-            <div className='cinema-nav-brand mb-4 text-left text-2xl font-black tracking-tighter text-cyan-300' aria-label='4UTV'>4U<span className='text-sm'>TV</span></div>
+            <div className='cinema-nav-brand fouru-brand' aria-label='4U2X'>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src='/icons/4utv-192.png' alt='' width={44} height={44}/>
+              <span className='samtv-rail-wordmark'>4U<span>2X</span></span>
+            </div>
             <div className='cinema-nav-items flex min-h-0 flex-1 flex-col'>
               {navItems.filter(item => item.href !== '/tv/private/quark' || privateLibraryEnabled).map((item) => {
                 const active =

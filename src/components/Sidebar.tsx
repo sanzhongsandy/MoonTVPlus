@@ -14,7 +14,6 @@ import {
 
 import { SPECIAL_SOURCE_PATH } from '@/lib/special-source.client';
 
-import { useSite } from './SiteProvider';
 import { UserMenu } from './UserMenu';
 
 interface SidebarContextType {
@@ -29,15 +28,14 @@ export const useSidebar = () => useContext(SidebarContext);
 
 // 可替换为你自己的 logo 图片
 const Logo = () => {
-  const { siteName } = useSite();
   return (
     <Link
       href='/'
       className='fouru-brand samtv-web-rail-brand select-none hover:opacity-80 transition-opacity duration-200'
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src='/icons/4utv-192.png' alt='' width={28} height={28} />
-      <span className='fouru-brand-name text-xl truncate'>{siteName === '4UTV' ? <>4U<span>TV</span></> : siteName}</span>
+      <img src='/icons/4utv-192.png' alt='' width={38} height={38} />
+      <span className='fouru-brand-name samtv-rail-wordmark'>4U<span>2X</span></span>
     </Link>
   );
 };
@@ -181,7 +179,7 @@ const Sidebar = ({ activePath = '/' }: SidebarProps) => {
       <div className='hidden md:flex'>
         <aside data-sidebar className='samtv-web-rail fixed top-0 left-0 z-10 flex flex-col border-r border-gray-200/50 bg-white/40 shadow-lg backdrop-blur-xl dark:border-gray-700/50 dark:bg-gray-900/70'>
           <div className='flex shrink-0 justify-center px-2'><Logo /></div>
-          <nav aria-label='网站导航' className='min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'>
+          <nav aria-label='网站导航' className='samtv-web-rail-items min-h-0 flex-1 overflow-y-auto px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'>
             {navItems.map(item => {
               const type = item.href.match(/type=([^&]+)/)?.[1];
               const activePathname = active.split('?')[0];
