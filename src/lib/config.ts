@@ -79,8 +79,6 @@ export const API_CONFIG = {
 
 // 在模块加载时根据环境决定配置来源
 let cachedConfig: AdminConfig;
-let cachedConfigAt=0;
-const CONFIG_TTL_MS=5*60*1000;
 let configInitPromise: Promise<AdminConfig> | null = null;
 
 // 从配置文件文本里读 special_source_apis（兼容驼峰写法）
@@ -457,7 +455,7 @@ async function getInitConfig(
 
 export async function getConfig(): Promise<AdminConfig> {
   // 直接使用内存缓存
-  if (cachedConfig && Date.now()-cachedConfigAt<CONFIG_TTL_MS) {
+  if (cachedConfig) {
     return cachedConfig;
   }
 
@@ -475,7 +473,6 @@ export async function getConfig(): Promise<AdminConfig> {
       console.log('localStorage 模式：从环境变量初始化配置');
       const adminConfig = await getInitConfig('');
       cachedConfig = configSelfCheck(adminConfig);
-      cachedConfigAt=Date.now();
       configInitPromise = null;
       return cachedConfig;
     }
@@ -493,7 +490,6 @@ export async function getConfig(): Promise<AdminConfig> {
     // db 中无配置，执行一次初始化
     if (!adminConfig) {
       if (dbReadFailed) {
-        if(cachedConfig){cachedConfigAt=Date.now()-CONFIG_TTL_MS+15000;return cachedConfig;}
         // 数据库读取失败，使用默认配置但不保存，避免覆盖数据库
         console.warn('数据库读取失败，使用临时默认配置（不会保存到数据库）');
         adminConfig = await getInitConfig('');
@@ -513,7 +509,6 @@ export async function getConfig(): Promise<AdminConfig> {
 
     adminConfig = configSelfCheck(adminConfig);
     cachedConfig = adminConfig;
-    cachedConfigAt=dbReadFailed?Date.now()-CONFIG_TTL_MS+15000:Date.now();
 
     // 如果进行了Emby配置迁移，保存到数据库
     if (!dbReadFailed && needsEmbyMigration) {
@@ -549,8 +544,10 @@ export async function getConfig(): Promise<AdminConfig> {
       }
     }
 
+    // 清除初始化 Promise
+    configInitPromise = null;
     return cachedConfig;
-  })().finally(()=>{configInitPromise=null;});
+  })();
 
   return configInitPromise;
 }
@@ -1334,9 +1331,8 @@ export async function resetConfig() {
     originConfig.ConfigFile,
     originConfig.ConfigSubscribtion
   );
-  await db.saveAdminConfig(adminConfig);
   cachedConfig = adminConfig;
-  cachedConfigAt=Date.now();
+  await db.saveAdminConfig(adminConfig);
 
   return;
 }
@@ -1422,10 +1418,9 @@ export async function getAvailableApiSites(
 
 export async function setCachedConfig(config: AdminConfig) {
   cachedConfig = config;
-  cachedConfigAt=Date.now();
+}
 
 export async function clearConfigCache() {
   cachedConfig = null as any;
-  cachedConfigAt=0;
   configInitPromise = null;
 }
