@@ -859,12 +859,18 @@ function TVPlayClient() {
 
 
   useEffect(() => {
-    if (showPanel || showEpisodes || !isPlaying)
+    if (showPanel || showEpisodes)
       revealPanel();
     return () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
-  }, [revealPanel, showEpisodes, showPanel, isPlaying]);
+  }, [revealPanel, showEpisodes, showPanel]);
+
+  // A transition to paused playback reveals controls once; explicit Back/Menu
+  // can still hide them without the idle effect reopening them.
+  useEffect(() => {
+    if (!isPlaying) setShowPanel(true);
+  }, [isPlaying]);
 
   const updatePlaybackUrl = (target: SearchResult, index: number) => {
     const nextUrl = new URL(window.location.href);
@@ -980,10 +986,13 @@ function TVPlayClient() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // 虚拟遥控器会在多个目标派发同一个事件，每个按键只能处理一次。
-      if (event.defaultPrevented) return;
+      inputModeRef.current = 'remote';
+      if (event.defaultPrevented) {
+        if (showPanel && (event.key.startsWith('Arrow') || event.key === 'Enter' || event.key === 'Tab')) revealPanel();
+        return;
+      }
       // Let the browser exit native fullscreen without triggering TV back navigation.
       if (event.key === 'Escape' && playerFullscreenElement()) return;
-      inputModeRef.current = 'remote';
 
       // 错误提示中的按钮继续接收方向键和确认键。
       if (

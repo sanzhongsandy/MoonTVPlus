@@ -1475,6 +1475,7 @@ html.fourutv-ten-foot .cinema-nav-icon { width: clamp(24px, 2.8vh, 30px); height
 
 /* Minimal transparent shared player chrome (desktop and TV). */
 .samtv-player-title {
+  top: 12px;
   top: max(12px, env(safe-area-inset-top));
   z-index: 20;
   font-size: clamp(16px, 1.4vw, 22px);
@@ -1482,6 +1483,9 @@ html.fourutv-ten-foot .cinema-nav-icon { width: clamp(24px, 2.8vh, 30px); height
   transition: opacity 220ms ease, visibility 0s;
 }
 .samtv-player-controls {
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
   bottom: max(4px, env(safe-area-inset-bottom));
