@@ -3,7 +3,7 @@
 import { loadCinemaSections } from '@/lib/tv-cinema.client';
 import { HOME_CINEMA_KEYS, cinemaCatalogue } from '@/lib/tv-cinema-catalogue';
 
-import { Loader2 } from 'lucide-react';
+import BrandLoader from '@/components/BrandLoader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -296,16 +296,8 @@ export default function TVHomeClient() {
       <TVPosterHero items={sections.find(row=>row.category==='today')?.items || sections.find(row=>row.category==='newMovies')?.items || sections.find(row=>row.category==='dbHot')?.items || []}/>
       {catalogueUnavailable && <p role='status' className='mt-4 text-sm text-neutral-400'>影视推荐暂时不可用，请稍后重试。</p>}
       {loading ? (
-        <div
-          role='status'
-          className='mt-12 flex items-center justify-center gap-3 text-base text-[#a1a1a6]'
-        >
-          <Loader2
-            className='h-6 w-6 animate-spin motion-reduce:animate-none'
-            strokeWidth={1.5}
-            aria-hidden='true'
-          />{' '}
-          正在加载影片
+        <div className='flex min-h-[45vh] items-center justify-center'>
+          <BrandLoader message='正在加载影片' onDark />
         </div>
       ) : empty ? (
         <div

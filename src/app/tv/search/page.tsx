@@ -6,7 +6,7 @@ import BrandLoader from '@/components/BrandLoader';
 
 import { Film, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { addSearchHistory, getSearchHistory } from '@/lib/db.client';
 import {
@@ -74,7 +74,7 @@ export default function TVSearchPage() {
       .catch(() => setHistory([]));
   }, []);
 
-  const runSearch = (value: string) => {
+  const runSearch = useCallback((value: string) => {
     const q = value.trim();
     if (!q) return;
     setKeyword(q);
@@ -97,7 +97,12 @@ export default function TVSearchPage() {
         setError(err instanceof Error ? err.message : '搜索失败');
       })
       .finally(() => setLoading(false));
-  };
+  }, []);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('q');
+    if (q) runSearch(q);
+  }, [runSearch]);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();

@@ -670,7 +670,7 @@ function TVDetailClient() {
             <div data-tv-detail-group='hero' className='samtv-tv-fallback-error flex items-center justify-center'>
               <BrandError title={/未找到.*播放源/.test(error) ? '暂未找到片源' : '暂时无法打开详情'} message={error || '详情不存在'} compact>
                 <TVFallbackSearch query={searchQuery || title || ''} />
-                <ErrorRetry onClick={() => window.location.reload()} />
+                <ErrorRetry autoFocus onClick={() => window.location.reload()} />
                 <ErrorHome href='/tv' />
               </BrandError>
             </div>
