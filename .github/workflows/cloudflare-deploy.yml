@@ -18,7 +18,7 @@ permissions:
 jobs:
   deploy:
     # One-time authorized release; all other deployments remain manual.
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy Quark provider error classification once (2026-12-14)'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy confirmed 4U2X release once (2026-12-14)'
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Pages
 
@@ -146,7 +146,7 @@ jobs:
               # 仅处理包含 = 的行
               case "$line" in
                 *=*) ;;
-                *) echo "⚠️ 跳过非法行（缺少 =）: $line"; continue ;;
+                *) echo "⚠️ 跳过非法行（缺少 =）"; continue ;;
               esac
               # 以第一个 = 分割，无论等号两边有无空格
               key="$(printf '%s' "${line%%=*}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
@@ -164,8 +164,10 @@ jobs:
             done
           fi
           
-          echo "Updated wrangler.toml:"
-          cat wrangler.toml
+          echo "Updated wrangler.toml (configuration values omitted from logs)"
+
+      - name: TypeScript validation
+        run: pnpm run typecheck
 
       - name: Build for Cloudflare
         run: pnpm run build:cloudflare
