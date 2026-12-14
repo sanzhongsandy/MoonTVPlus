@@ -1292,6 +1292,11 @@ function TVPlayClient() {
               <button
                 autoFocus
                 onClick={() => {
+                  if (detail.source === 'quark-personal') {
+                    // A fresh document is the manual recovery path when media-only retry fails.
+                    window.location.reload();
+                    return;
+                  }
                   setPlaybackError(false);
                   setError('');
                   const retry = quarkStartupRetryRef.current;
