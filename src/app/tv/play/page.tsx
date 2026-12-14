@@ -1279,7 +1279,7 @@ function TVPlayClient() {
       >
         <div data-tv-player-alert data-tv-focus-scope='active'>
           <BrandError title='暂时无法播放' message={error || '播放信息不存在'}>
-            <ErrorRetry onClick={() => window.location.reload()} />
+            <ErrorRetry autoFocus onClick={() => window.location.reload()} />
             <ErrorHome href='/tv' />
           </BrandError>
         </div>
@@ -1437,6 +1437,7 @@ function TVPlayClient() {
                 />
                 {detail.source==='quark-personal'?'切换画质':'换源/线路/选集'}
               </button>
+              <ErrorHome href='/tv' />
             </div>
           </section>
         </div>

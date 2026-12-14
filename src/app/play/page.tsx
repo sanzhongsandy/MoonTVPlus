@@ -2,7 +2,7 @@
 
 'use client';
 
-import { AlertCircle, ArrowLeft, Cloud, FileText, Heart, Keyboard, Link2, Loader2, Play, RefreshCw, Router, Search, Sparkles, Star, Users, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Cloud, FileText, Heart, Keyboard, Link2, Loader2, Play, Router, Search, Sparkles, Star, Users, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Suspense,
@@ -303,7 +303,7 @@ function PlayPageClient() {
   const [loading, setLoading] = useState(true);
   // 初始阶段/文案按入口定：带 source+id 是「获取详情」，directplay 是「准备直链」，
   // 都不该在首帧闪一下「搜索」（详见 initAll 里对应的赋值点）。
-  const [loadingStage, setLoadingStage] = useState<
+  const [, setLoadingStage] = useState<
     'searching' | 'preferring' | 'fetching' | 'ready'
   >(() =>
     searchParams.get('source') && searchParams.get('id')

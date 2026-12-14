@@ -1017,7 +1017,7 @@ html.fourutv-ten-foot .samtv-tv-category-grid > div { min-width: 0; }
 }
 .fouru-error-compact { padding:12px; gap:9px; }
 .fouru-error-icon {
-  position:relative; display:grid; place-items:center; width:76px; height:76px;
+  position:relative; display:grid; place-items:center; width:76px; height:76px; margin-inline:auto;
   border-radius:24px; background:rgba(21,51,67,.32); border:1px solid rgba(77,177,204,.19);
 }
 .fouru-error-icon img { display:block; border-radius:12px; }

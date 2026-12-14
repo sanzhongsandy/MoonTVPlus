@@ -30,6 +30,6 @@ export function ErrorHome({ href = '/' }: { href?: string }) {
   return <a className='fouru-error-button fouru-error-primary tv-focusable' href={href}><Home size={17} aria-hidden='true' />返回首页</a>;
 }
 
-export function ErrorRetry({ onClick }: { onClick: () => void }) {
-  return <button type='button' className='fouru-error-button tv-focusable' onClick={onClick}><RotateCcw size={17} aria-hidden='true' />重试</button>;
+export function ErrorRetry({ onClick, autoFocus = false }: { onClick: () => void; autoFocus?: boolean }) {
+  return <button type='button' className='fouru-error-button tv-focusable' autoFocus={autoFocus} onClick={onClick}><RotateCcw size={17} aria-hidden='true' />重试</button>;
 }
