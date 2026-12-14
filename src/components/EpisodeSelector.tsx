@@ -312,8 +312,6 @@ interface EpisodeSelectorProps {
   onUploadDanmaku?: (comments: DanmakuComment[]) => void;
   /** 手动选集弹幕时回传该源的完整分集列表，供刷新分集标题 */
   onDanmakuEpisodesLoaded?: (episodes: DanmakuEpisode[]) => void;
-  /** 观影室房员状态 - 禁用选集和换源，但保留弹幕 */
-  isRoomMember?: boolean;
   /** 外层使用 TMDB 背景图时，提升深色文字对比度 */
   useLightTextOnBackdrop?: boolean;
   /** 集数过滤配置 */

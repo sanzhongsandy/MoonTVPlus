@@ -48,7 +48,7 @@ function getDeviceName() {
   return 'Web TV';
 }
 
-export default function TVRemoteReceiver() {
+export default function TVRemoteReceiver({ enableSocket = true }: { enableSocket?: boolean }) {
   useEffect(() => {
     const syncLocalRemoteUrl = () => {
       const hash = window.location.hash || '';
@@ -87,7 +87,7 @@ export default function TVRemoteReceiver() {
     window.addEventListener('moontv:local-remote-text', onLocalRemoteText);
 
     const auth = getAuthInfoFromBrowserCookie();
-    if (!auth?.username) {
+    if (!enableSocket || !auth?.username) {
       return () => {
         window.removeEventListener('hashchange', syncLocalRemoteUrl);
         window.removeEventListener('moontv:local-remote-key', onLocalRemoteKey);
@@ -183,7 +183,7 @@ export default function TVRemoteReceiver() {
         }, 1000);
       }
     };
-  }, []);
+  }, [enableSocket]);
 
   return null;
 }

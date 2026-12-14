@@ -251,8 +251,6 @@ export default async function RootLayout({
     ENABLE_TVBOX_SUBSCRIBE: false,
     ENABLE_OFFLINE_DOWNLOAD:
       process.env.NEXT_PUBLIC_ENABLE_OFFLINE_DOWNLOAD === 'true',
-    VOICE_CHAT_STRATEGY:
-      process.env.NEXT_PUBLIC_VOICE_CHAT_STRATEGY || 'webrtc-fallback',
     OPENLIST_ENABLED: false,
     EMBY_ENABLED: false,
     XIAOYA_ENABLED: false,

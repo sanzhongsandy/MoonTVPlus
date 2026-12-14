@@ -17,7 +17,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      <TVRemoteReceiver />
+      <TVRemoteReceiver enableSocket={process.env.BUILD_TARGET !== 'cloudflare' && process.env.CF_PAGES !== '1'} />
       <Suspense fallback={null}><TVAppLifecycle /></Suspense>
     </>
   );

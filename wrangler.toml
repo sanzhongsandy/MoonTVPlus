@@ -17,16 +17,14 @@ binding = "DB"
 database_name = "moontvplus"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 
-# 观影室的 Durable Object。
-# 单个 hub DO 装下所有房间：客户端是先建连、后 emit room:create/join，
-# 建连那一刻拿不到 roomId，所以没法按房间做 idFromName 路由。
-[[durable_objects.bindings]]
-name = "WATCH_ROOM"
-class_name = "WatchRoomHub"
-
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["WatchRoomHub"]
+
+# Retire the unused watch-room namespace on the existing production Worker.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["WatchRoomHub"]
 
 # 定时任务（对齐 vercel.json 的 "0 1 * * *"）。
 # 触发器要想生效，入口必须导出 scheduled —— 见 cloudflare-worker.ts。

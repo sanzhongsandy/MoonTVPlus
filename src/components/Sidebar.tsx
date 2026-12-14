@@ -112,7 +112,7 @@ const Sidebar = ({ activePath = '/' }: SidebarProps) => {
   useEffect(() => {
     const runtimeConfig = (window as any).RUNTIME_CONFIG;
 
-    // 基础菜单项（不包括观影室）
+    // 基础菜单项
     const items = [
       {
         icon: Film,

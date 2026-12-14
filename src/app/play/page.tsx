@@ -2,7 +2,7 @@
 
 'use client';
 
-import { AlertCircle, ArrowLeft, Cloud, FileText, Heart, Keyboard, Link2, Loader2, Play, Router, Search, Sparkles, Star, Users, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Cloud, FileText, Heart, Keyboard, Link2, Loader2, Play, Router, Search, Sparkles, Star, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Suspense,
@@ -121,12 +121,6 @@ import {
   createAdFilteringHlsLoader,
   loadCustomAdFilterCode,
 } from '@/lib/hls-ad-filter.client';
-import { useWatchRoomContextSafe } from '@/components/WatchRoomProvider';
-import {
-  getRoomRemotePlaybackRate,
-  isRemoteRoomRateActive,
-  usePlaySync,
-} from '@/hooks/usePlaySync';
 
 import CorrectDialog from '@/components/CorrectDialog';
 import DetailPanel from '@/components/DetailPanel';
@@ -902,7 +896,7 @@ function PlayPageClient() {
     return 0;
   });
 
-  // 监听 URL 参数变化，更新集数索引（用于房员跟随换集）
+  // 监听 URL 参数变化，更新集数索引
   useEffect(() => {
     const episodeParam = searchParams.get('episode');
     if (episodeParam) {
@@ -2101,12 +2095,6 @@ function PlayPageClient() {
       return false;
     }
 
-    // 观影室房员不能自行调整倍速，由房主同步控制
-    if (playSync.shouldDisableControls) {
-      artPlayerRef.current.notice.show = '观影室中倍速由房主控制';
-      return true;
-    }
-
     const currentRate = artPlayerRef.current.playbackRate || 1;
     const currentIndex = PLAYBACK_RATE_OPTIONS.reduce((nearestIndex, rate, index) => {
       return Math.abs(rate - currentRate) < Math.abs(PLAYBACK_RATE_OPTIONS[nearestIndex] - currentRate)
@@ -2144,12 +2132,6 @@ function PlayPageClient() {
   const resetPlaybackRate = () => {
     if (!artPlayerRef.current) {
       return false;
-    }
-
-    // 观影室房员不能自行调整倍速，由房主同步控制
-    if (playSync.shouldDisableControls) {
-      artPlayerRef.current.notice.show = '观影室中倍速由房主控制';
-      return true;
     }
 
     artPlayerRef.current.playbackRate = 1;
@@ -2223,11 +2205,8 @@ function PlayPageClient() {
     ((query: string) => Promise<SearchResult[]>) | null
   >(null);
   const sourceRetryInFlightRef = useRef(false);
-  const playSyncRef = useRef<ReturnType<typeof usePlaySync> | null>(null);
   const handleRetrySourceActivate = useCallback(async () => {
     if (sourceRetryInFlightRef.current) return;
-    // playSync 在下面才声明，用 ref 在回调执行时读取
-    if (playSyncRef.current?.shouldDisableControls) return;
     const fetchSourcesData = fetchSourcesDataRef.current;
     if (!fetchSourcesData) return;
     sourceRetryInFlightRef.current = true;
@@ -2365,9 +2344,6 @@ function PlayPageClient() {
     } catch { /* ignore */ }
   };
 
-  // 播放器就绪状态（用于触发 usePlaySync 的事件监听器设置）
-  const [playerReady, setPlayerReady] = useState(false);
-
   const handleFallbackRecommendationsWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     const container = fallbackRecommendationsRowRef.current;
     if (!container) return;
@@ -2475,63 +2451,6 @@ function PlayPageClient() {
 
   // Wake Lock 相关
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
-
-  // 观影室同步功能
-  const playSync = usePlaySync({
-    artPlayerRef,
-    videoId: currentId || '',  // 使用 currentId 状态而不是 searchParams
-    videoName: videoTitle || detail?.title || '正在加载...',
-    videoYear: videoYear || detail?.year || '',
-    searchTitle: searchTitle || '',
-    currentEpisode: currentEpisodeIndex + 1,
-    currentSource: currentSource || '',
-    videoUrl: videoUrl || '',
-    playerReady: playerReady,  // 传递播放器就绪状态
-  });
-  playSyncRef.current = playSync;
-
-  // 观影室：一键创建房间（未加入房间时显示入口）
-  const watchRoomContext = useWatchRoomContextSafe();
-  const [isCreatingRoom, setIsCreatingRoom] = useState(false);
-
-  const handleCreateWatchRoom = async () => {
-    const watchRoom = watchRoomContext;
-    if (!watchRoom || !watchRoom.isConnected) {
-      setToast({
-        message: '观影室服务未连接',
-        type: 'error',
-        duration: 3000,
-        onClose: () => setToast(null),
-      });
-      return;
-    }
-
-    setIsCreatingRoom(true);
-    try {
-      const room = await watchRoom.createRoom({
-        name: (videoTitle || detail?.title || '一起看').slice(0, 50),
-        description: '',
-        isPublic: false,
-        roomType: 'sync',
-        userName: authInfo?.username || '游客',
-      });
-      setToast({
-        message: `观影室已创建，房间号：${room.id}，快邀请好友加入吧`,
-        type: 'success',
-        duration: 5000,
-        onClose: () => setToast(null),
-      });
-    } catch (error: any) {
-      setToast({
-        message: error?.message || '创建观影室失败',
-        type: 'error',
-        duration: 3000,
-        onClose: () => setToast(null),
-      });
-    } finally {
-      setIsCreatingRoom(false);
-    }
-  };
 
   // -----------------------------------------------------------------------------
   // 工具函数（Utils）
@@ -4943,7 +4862,6 @@ function PlayPageClient() {
     setCorsFailedUrl(null);
     setVideoLoadingStage('sourceChanging');
     setIsVideoLoading(true);
-    setPlayerReady(false);
   };
 
   const buildNativeHlsPlaybackUrl = (url: string) => {
@@ -6247,7 +6165,7 @@ function PlayPageClient() {
     initSkipConfig();
   }, []);
 
-  // 监听 URL 参数变化，处理换源和换视频（用于房员跟随房主操作）
+  // 监听 URL 参数变化，处理换源和换视频
   useEffect(() => {
     // 初始化负责发布优选结果并回填 URL，完成前不把旧 URL 当作换源请求。
     if (loading) return;
@@ -8236,8 +8154,7 @@ function PlayPageClient() {
           setting: true,
           loop: false,
           flip: true,
-          // 观影室房员隐藏倍速设置，由房主同步控制
-          playbackRate: !playSync.shouldDisableControls,
+          playbackRate: true,
           aspectRatio: false,
           fullscreen: !isIOS,  // iOS 禁用原生全屏按钮，避免触发系统播放器
           fullscreenWeb: true,  // 保留网页全屏按钮（所有平台）
@@ -8261,8 +8178,7 @@ function PlayPageClient() {
           theme: '#22c55e',
           lang: 'zh-cn',
           hotkey: false,
-          // 观影室房员禁用长按加速（会临时改变倍速）
-          fastForward: !playSync.shouldDisableControls,
+          fastForward: true,
           autoOrientation: true,
           lock: true,
           ...(videoQualities.length > 0 ? {
@@ -9029,13 +8945,6 @@ function PlayPageClient() {
               html: '<i class="art-icon flex"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" fill="currentColor"/></svg></i>',
               tooltip: '播放下一集',
               click: function () {
-                // 房员禁用下一集按钮
-                if (playSync.shouldDisableControls) {
-                  if (artPlayerRef.current) {
-                    artPlayerRef.current.notice.show = '房员无法切换集数，请等待房主操作';
-                  }
-                  return;
-                }
                 handleNextEpisode();
               },
             },
@@ -9424,9 +9333,6 @@ function PlayPageClient() {
 
           rescueWebkitHlsBootstrap('player-ready');
 
-          // 标记播放器已就绪，触发 usePlaySync 设置事件监听器
-          setPlayerReady(true);
-          console.log('[PlayPage] Player ready, triggering sync setup');
 
           // 应用进度条图标配置 - 尽早执行
           const applyProgressThumbConfig = () => {
@@ -9743,12 +9649,6 @@ function PlayPageClient() {
         });
         artPlayerRef.current.on('video:ratechange', () => {
           const currentRate = artPlayerRef.current.playbackRate;
-
-          // 观影室同步来的倍速不写入个人偏好，退出房间后仍使用自己的倍速
-          if (isRemoteRoomRateActive()) {
-            syncPlaybackPitch();
-            return;
-          }
 
           const shouldIgnoreSafariReset =
             isWebkit &&
@@ -10346,9 +10246,7 @@ function PlayPageClient() {
                 return;
               }
 
-              // 观影室房员恢复到房主同步的倍速，其他人恢复到记忆倍速
-              const targetRate =
-                getRoomRemotePlaybackRate() ?? lastPlaybackRateRef.current;
+              const targetRate = lastPlaybackRateRef.current;
               if (
                 Math.abs(artPlayerRef.current.playbackRate - targetRate) >
                   0.01 &&
@@ -10713,17 +10611,8 @@ function PlayPageClient() {
           }
         });
 
-        // 监听视频播放结束事件，自动播放下一集（房员禁用）
+        // 监听视频播放结束事件，自动播放下一集
         artPlayerRef.current.on('video:ended', () => {
-          // 房员禁用自动播放下一集
-          if (playSync.shouldDisableControls) {
-            console.log('[PlayPage] Member cannot auto-play next episode');
-            if (artPlayerRef.current) {
-              artPlayerRef.current.notice.show = '等待房主切换下一集';
-            }
-            return;
-          }
-
           const d = detailRef.current;
           const idx = currentEpisodeIndexRef.current;
 
@@ -11217,8 +11106,8 @@ function PlayPageClient() {
 
               </div>
 
-              {/* 第三方应用打开按钮 - 观影室同步状态下隐藏 */}
-              {videoUrl && !playSync.isInRoom && (
+              {/* 第三方应用打开按钮 */}
+              {videoUrl && (
                 <div className='mt-3 px-2 lg:flex-shrink-0'>
                   <div className='bg-white/50 dark:bg-gray-800/50 backdrop-blur-sm rounded-lg p-2 border border-gray-200/50 dark:border-gray-700/50 w-full lg:w-auto overflow-x-auto'>
                     <div className='flex gap-1.5 flex-nowrap lg:flex-wrap items-center'>
@@ -11368,28 +11257,6 @@ function PlayPageClient() {
                           </span>
                         </button>
 
-                        {/* 创建观影室（观影室开启且未加入房间时显示） */}
-                        {watchRoomContext?.isEnabled && watchRoomContext.isConnected && (
-                          <button
-                            onClick={(e) => {
-                              e.preventDefault();
-                              handleCreateWatchRoom();
-                            }}
-                            disabled={isCreatingRoom}
-                            className='group relative flex items-center justify-center gap-1 w-8 h-8 lg:w-auto lg:h-auto lg:px-2 lg:py-1.5 bg-purple-500 hover:bg-purple-600 dark:bg-purple-600 dark:hover:bg-purple-700 text-xs font-medium rounded-md transition-all duration-200 shadow-sm hover:shadow-md cursor-pointer overflow-hidden border border-purple-600 dark:border-purple-700 flex-shrink-0 disabled:opacity-60 disabled:cursor-wait'
-                            title='创建观影室'
-                          >
-                            {isCreatingRoom ? (
-                              <Loader2 className='w-4 h-4 flex-shrink-0 text-white animate-spin' />
-                            ) : (
-                              <Users className='w-4 h-4 flex-shrink-0 text-white' />
-                            )}
-                            <span className='hidden lg:inline max-w-0 group-hover:max-w-[120px] overflow-hidden whitespace-nowrap transition-all duration-200 ease-in-out text-white'>
-                              {isCreatingRoom ? '创建中' : '创建观影室'}
-                            </span>
-                          </button>
-                        )}
-
                         {showExternalTranscodeButton && (
                           <button
                             onClick={async (e) => {
@@ -11416,11 +11283,10 @@ function PlayPageClient() {
                         )}
 
                         {/* 短剧模式：分类名命中短剧时，切到竖屏沉浸播放页
-                            （本地设置禁用竖屏模式、或处于观影室内时不出这个入口） */}
+                            （本地设置禁用竖屏模式时不出这个入口） */}
                         {currentSource &&
                           currentId &&
                           !duanjuVerticalDisabled &&
-                          !watchRoomContext?.currentRoom &&
                           isDuanjuTypeName(detail?.type_name || detail?.class || '') && (
                             <button
                               onClick={(e) => {
@@ -11777,10 +11643,9 @@ function PlayPageClient() {
                 episodes_titles={detail?.episodes_titles || []}
                 richEpisodeNames={richEpisodeNames}
                 value={currentEpisodeIndex + 1}
-                onChange={playSync.shouldDisableControls ? () => { /* disabled */ } : handleEpisodeChange}
-                onSourceChange={playSync.shouldDisableControls ? () => { /* disabled */ } : handleSourceChange}
-                onLineChange={playSync.shouldDisableControls ? () => { /* disabled */ } : handleLineChange}
-                isRoomMember={playSync.shouldDisableControls}
+                onChange={handleEpisodeChange}
+                onSourceChange={handleSourceChange}
+                onLineChange={handleLineChange}
                 currentSource={currentSource}
                 currentId={currentId}
                 episodeProgressContentKey={episodeProgressContentKey || undefined}

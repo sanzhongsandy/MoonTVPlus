@@ -54,7 +54,7 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
   useEffect(() => {
     const runtimeConfig = (window as any).RUNTIME_CONFIG;
 
-    // 基础导航项（不包括观影室）
+    // 基础导航项
     const items = [
       { icon: Home, label: '首页', href: '/' },
       {
