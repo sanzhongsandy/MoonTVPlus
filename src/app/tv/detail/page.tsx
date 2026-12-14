@@ -1,5 +1,9 @@
 'use client';
 
+import BrandError, { ErrorHome, ErrorRetry } from '@/components/BrandError';
+
+import BrandLoader from '@/components/BrandLoader';
+
 
 import {
   Check,
@@ -657,22 +661,15 @@ function TVDetailClient() {
         </div>
 
         {loading ? (
-          <div
-            role='status'
-            className='relative flex min-h-[88vh] items-center justify-center gap-4 text-2xl text-white/75 md:text-3xl'
-          >
-            <Loader2
-              className='h-10 w-10 animate-spin motion-reduce:animate-none'
-              aria-hidden='true'
-            />
-            正在加载详情...
+          <div className='relative flex min-h-[88vh] items-center justify-center'>
+            <BrandLoader message='正在加载详情' onDark />
           </div>
         ) : error || !detail ? (
-          <div
-            role='alert'
-            className='relative flex min-h-[88vh] items-center justify-center px-8 text-2xl text-red-200 md:text-3xl'
-          >
-            {error || '详情不存在'}
+          <div className='relative flex min-h-[88vh] items-center justify-center'>
+            <BrandError title='暂时无法打开详情' message={error || '详情不存在'}>
+              <ErrorRetry onClick={() => window.location.reload()} />
+              <ErrorHome href='/tv' />
+            </BrandError>
           </div>
         ) : (
           <>

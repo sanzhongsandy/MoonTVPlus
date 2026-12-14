@@ -1,16 +1,18 @@
 'use client';
 
+import BrandError, { BrandErrorIcon, ErrorHome, ErrorRetry } from '@/components/BrandError';
+
+import BrandLoader from '@/components/BrandLoader';
+
 import { loadTVQuarkAutoNext, saveTVQuarkAutoNext } from '@/lib/tv-preferences';
 
 import { fetchTVDetailMetadata } from '@/lib/tv-detail-metadata';
 import { isTVBackKey, navigateTVBack } from '@/lib/tv-navigation';
 
 import {
-  AlertTriangle,
   Check,
   Heart,
   ListVideo,
-  Loader2,
   Maximize,
   Minimize,
   Pause,
@@ -1263,12 +1265,7 @@ function TVPlayClient() {
   if (loading) {
     return (
       <main className='fixed inset-0 flex items-center justify-center bg-black text-xl text-[#ededed]'>
-        <Loader2
-          strokeWidth={1.5}
-          aria-hidden='true'
-          className='mr-4 h-[18px] w-[18px] animate-spin motion-reduce:animate-none text-[#a1a1a6]'
-        />
-        正在进入电视播放
+        <BrandLoader onDark message='正在进入电视播放' />
       </main>
     );
   }
@@ -1280,35 +1277,12 @@ function TVPlayClient() {
         data-tv-controls-open='true'
         className='fixed inset-0 flex items-center justify-center bg-black p-6 text-center text-[#ededed]'
       >
-        <section
-          role='alert'
-          data-tv-player-alert
-          data-tv-focus-scope='active'
-          className='max-w-3xl rounded-2xl border border-rose-300/20 bg-[#19191b] p-6'
-        >
-          <AlertTriangle
-            strokeWidth={1.5}
-            aria-hidden='true'
-            className='mx-auto mb-5 h-16 w-16 text-[#ededed]'
-          />
-          <h1 className='text-3xl font-medium text-[#ededed]'>
-            {error || '播放信息不存在'}
-          </h1>
-          <div className='mt-8 flex justify-center gap-4'>
-            <button
-              autoFocus
-              onClick={() => window.location.reload()}
-              className='tv-focusable flex cursor-pointer items-center gap-3 rounded-lg bg-[#ededed] px-5 py-3 text-xl font-medium text-[#141415] outline-none hover:bg-white'
-            >
-              <RotateCcw
-                strokeWidth={1.5}
-                aria-hidden='true'
-                className='h-[18px] w-[18px]'
-              />
-              重试
-            </button>
-          </div>
-        </section>
+        <div data-tv-player-alert data-tv-focus-scope='active'>
+          <BrandError title='暂时无法播放' message={error || '播放信息不存在'}>
+            <ErrorRetry autoFocus onClick={() => window.location.reload()} />
+            <ErrorHome href='/tv' />
+          </BrandError>
+        </div>
         <TVVirtualRemote />
       </main>
     );
@@ -1400,12 +1374,7 @@ function TVPlayClient() {
         />
       ) : (
         <div className='relative flex h-full w-full items-center justify-center text-xl text-[#ededed]' style={backdrop ? { backgroundImage: 'linear-gradient(#0008,#0008),url(' + JSON.stringify(backdrop) + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
-          <Loader2
-            strokeWidth={1.5}
-            aria-hidden='true'
-            className='mr-4 h-[18px] w-[18px] animate-spin motion-reduce:animate-none text-[#a1a1a6]'
-          />
-          {resolving ? '正在解析播放地址' : '准备播放'}
+          <BrandLoader onDark message={resolving ? '正在解析播放地址' : '准备播放'} />
         </div>
       )}
       {(playbackError || error) && !resolving && (
@@ -1415,12 +1384,8 @@ function TVPlayClient() {
           data-tv-focus-scope='active'
           className='absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-8 text-[#ededed]'
         >
-          <section className='max-w-3xl rounded-2xl border border-white/[0.08] bg-[#19191b] p-8 text-center'>
-            <AlertTriangle
-              strokeWidth={1.5}
-              aria-hidden='true'
-              className='mx-auto mb-5 h-14 w-14 text-[#ededed]'
-            />
+          <section className='fouru-error max-w-3xl'>
+            <BrandErrorIcon compact />
             <h2 className='text-3xl font-medium'>当前视频加载失败</h2>
             <p className='mt-3 text-xl leading-8 text-[#a1a1a6]'>
               {error ||
@@ -1428,7 +1393,7 @@ function TVPlayClient() {
             </p>
             {nativeTest&&detail.source==='quark-personal'&&<QuarkNativeTest key={detail.id} id={detail.id}/>}
             {directDiagnostic&&<pre className='mt-4 whitespace-pre-wrap break-all text-left text-base text-neutral-300'>{directDiagnostic}</pre>}
-            <div className='mt-8 flex flex-wrap justify-center gap-4'>
+            <div className='fouru-error-actions'>
               {process.env.NODE_ENV==='development'&&detail.source==='quark-personal'&&<button type='button' className='tv-focusable rounded-lg bg-[#303033] px-5 py-3 text-xl' onClick={()=>setNativeTest(v=>!v)}>{nativeTest?'关闭原生测试':'原生播放器测试'}</button>}
               {process.env.NODE_ENV==='development'&&detail.source==='quark-personal'&&<button type='button' disabled={diagnosing} className='tv-focusable rounded-lg bg-[#303033] px-5 py-3 text-xl' onClick={async()=>{setDiagnosing(true);setDirectDiagnostic('正在检测直链…');try{const res=await fetch('/api/netdisk/quark/personal?action=diagnose&id='+encodeURIComponent(detail.id),{cache:'no-store'});const data=await res.json();if(!res.ok)throw Error(data.error||'检测失败');setDirectDiagnostic(data.lines.map((line:{label:string;host:string;result:string})=>line.label+' · '+line.host+' · '+line.result).join('\n')||'没有可检测线路');}catch(e){setDirectDiagnostic(e instanceof Error?e.message:'检测失败');}finally{setDiagnosing(false);}}}>{diagnosing?'检测中…':'检测直链'}</button>}
               <button
@@ -1448,7 +1413,7 @@ function TVPlayClient() {
                   setStartTime(timeRef.current.current);
                   setRetryNonce((v) => v + 1);
                 }}
-                className='tv-focusable flex cursor-pointer items-center gap-3 rounded-lg bg-[#303033] px-5 py-3 text-xl font-medium outline-none'
+                className='fouru-error-button fouru-error-primary tv-focusable'
               >
                 <RotateCcw
                   strokeWidth={1.5}
@@ -1463,7 +1428,7 @@ function TVPlayClient() {
                   setError('');
                   openPlayerDialog(detail.source==='quark-personal'?'quality':'episodes', event.currentTarget);
                 }}
-                className='tv-focusable flex cursor-pointer items-center gap-3 rounded-lg bg-[#232325] px-5 py-3 text-xl font-medium outline-none hover:bg-[#303033]'
+                className='fouru-error-button tv-focusable'
               >
                 <ListVideo
                   strokeWidth={1.5}
@@ -1472,6 +1437,7 @@ function TVPlayClient() {
                 />
                 {detail.source==='quark-personal'?'切换画质':'换源/线路/选集'}
               </button>
+              <ErrorHome href='/tv' />
             </div>
           </section>
         </div>

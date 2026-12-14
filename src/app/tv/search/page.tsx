@@ -1,6 +1,10 @@
 'use client';
 
-import { Film, Loader2, Search } from 'lucide-react';
+import BrandError from '@/components/BrandError';
+
+import BrandLoader from '@/components/BrandLoader';
+
+import { Film, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -204,30 +208,10 @@ export default function TVSearchPage() {
               </h2>
             </div>
             {error ? (
-              <div
-                role='alert'
-                className='rounded-2xl border border-red-500/20 bg-[#19191b] p-6 text-base text-red-300'
-              >
-                {error}
-              </div>
+              <BrandError compact title='暂时无法搜索' message={error} />
             ) : loading ? (
-              <div
-                role='status'
-                className='flex min-h-48 flex-col items-center justify-center gap-5 text-base text-[#a1a1a6]'
-              >
-                <Search
-                  aria-hidden='true'
-                  strokeWidth={1.5}
-                  className='h-11 w-11 text-[#8d8d93]'
-                />
-                <div className='flex items-center gap-3'>
-                  <Loader2
-                    aria-hidden='true'
-                    strokeWidth={1.5}
-                    className='h-[18px] w-[18px] animate-spin motion-reduce:animate-none'
-                  />
-                  正在搜索
-                </div>
+              <div className='flex min-h-48 items-center justify-center py-8'>
+                <BrandLoader message='正在搜索' onDark />
               </div>
             ) : displayResults.length === 0 ? (
               <div
