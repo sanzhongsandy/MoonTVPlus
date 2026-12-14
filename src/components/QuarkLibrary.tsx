@@ -35,6 +35,14 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [refreshing,setRefreshing]=useState(false);
+  const [opening,setOpening]=useState<string|null>(null);
+  const openingRef=useRef(false);
+  const openTimer=useRef<number|null>(null);
+  useEffect(()=>{
+    const reset=()=>{openingRef.current=false;setOpening(null);};
+    window.addEventListener('pageshow',reset);
+    return()=>{window.removeEventListener('pageshow',reset);if(openTimer.current!==null)window.clearTimeout(openTimer.current);};
+  },[]);
   const [cacheNotice,setCacheNotice]=useState('');
   const [updatedAt,setUpdatedAt]=useState<number|undefined>(()=>peekQuarkFolder(id,1,sort)?.updatedAt);
   const firstRef=useRef<HTMLButtonElement>(null);
@@ -88,15 +96,17 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
   };
   // Start private playback in a fresh document, preserving the verified navigation fix.
   const openItem = (item: QuarkEntry) => {
+    if(openingRef.current)return;
     if (item.folder) {
       const href=directoryURL(base, item.id, item.name, sort);
       if(mode==='tv'){window.history.pushState(null,'',href);rememberTVRoute(href);}else router.push(href);
       return;
     }
-    window.location.assign('/tv/play?' + new URLSearchParams({
-      source: 'quark-personal', id: item.id, folder: id,
-      title: item.name.replace(/\.[^.]+$/, ''),
-    }).toString());
+    const name=item.name.replace(/\.[^.]+$/, '');
+    const href='/tv/play?'+new URLSearchParams({source:'quark-personal',id:item.id,folder:id,title:name}).toString();
+    openingRef.current=true;setOpening(name);
+    // Let feedback paint before the proven full-document playback navigation.
+    openTimer.current=window.setTimeout(()=>window.location.assign(href),100);
   };
 
   const isList = view === 'list';
@@ -106,6 +116,7 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
   const muted = mode === 'tv' ? 'text-white/[0.65]' : 'text-gray-500 dark:text-white/[0.65]';
   return (
     <section data-tv-quark-directory={mode==='tv'?'true':undefined} className={mode==='tv'?'samtv-tv-library':''}>
+      {opening&&<div className='samtv-quark-opening' role='status' aria-live='polite'><Loader2 className='h-9 w-9 animate-spin'/><strong>正在打开影片</strong><span>{opening}</span></div>}
       <div className='samtv-quark-heading mb-4 flex flex-wrap items-center justify-between gap-3'>
         <h1 className={'min-w-0 flex-1 break-words font-semibold '+(mode === 'tv' ? 'text-xl' : 'text-3xl')}>{id === '0' ? '夸克' : '夸克 / ' + title}</h1>
         <div data-tv-quark-toolbar className='flex flex-wrap items-center gap-2'>

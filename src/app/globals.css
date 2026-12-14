@@ -1091,3 +1091,22 @@ html.fourutv-ten-foot .samtv-tv-page .cinema-nav .cinema-nav-tile { gap:8px;padd
 .samtv-tv-library .samtv-tv-quark-card:focus { background:rgba(93,143,177,.20); }
 .samtv-tv-library .samtv-quark-cache-note { font-size:15px;opacity:.8; }
 @media(max-width:850px){.samtv-tv-library .samtv-tv-quark-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.samtv-tv-page.cinema-layout,html.fourutv-ten-foot .samtv-tv-page.cinema-layout{--cinema-rail-width:116px;}.samtv-tv-page .cinema-nav .cinema-nav-item{font-size:18px;}}
+
+/* TV interaction: actual focusable poster cards, never desktop carousel arrows. */
+html.fourutv-ten-foot #nprogress { display:none!important; }
+.samtv-tv-hero-posters {
+  width:44%; right:2%; bottom:10%; justify-content:flex-start;
+  overflow-x:auto; overflow-y:hidden; padding:7px; gap:9px;
+  scrollbar-width:none; scroll-behavior:auto;
+}
+.samtv-tv-hero-posters::-webkit-scrollbar { display:none; }
+.samtv-tv-hero-card { flex:0 0 calc((100% - 36px)/5); min-width:0; aspect-ratio:2/3; border-radius:7px; padding:0; border:0; background:#1b2029; opacity:.72; }
+.samtv-tv-hero-posters .samtv-tv-hero-card img { width:100%;height:100%;display:block;object-fit:cover;border-radius:7px;opacity:1; }
+.samtv-tv-hero-card.is-current { opacity:1; box-shadow:0 0 0 1px rgba(255,255,255,.55); }
+.samtv-tv-hero-card:focus,.samtv-tv-hero-card:focus-visible { opacity:1;outline:3px solid white!important;outline-offset:2px!important; }
+.samtv-tv-hero-hint { display:flex;align-items:center;gap:8px;color:#fff;font-size:clamp(15px,1.15vw,20px); }
+.samtv-quark-opening { position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;background:rgba(5,8,14,.87);color:white;text-align:center;padding:24px;animation:samtv-quark-open-in 120ms ease-out; }
+.samtv-quark-opening strong { font-size:clamp(21px,2vw,32px); }
+.samtv-quark-opening span { max-width:80%;overflow-wrap:anywhere;font-size:clamp(15px,1.3vw,23px);color:rgba(255,255,255,.8); }
+@keyframes samtv-quark-open-in { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce){.samtv-quark-opening{animation:none}}

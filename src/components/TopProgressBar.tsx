@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 
 // 创建全局钩子来拦截 router
 let globalRouterRef: any = null;
+const isTVPath=(path:string)=>path==='/tv'||path.startsWith('/tv/');
 
 export default function TopProgressBar() {
   const pathname = usePathname();
@@ -37,6 +38,7 @@ export default function TopProgressBar() {
       const targetPathname = new URL(targetUrl, window.location.href).pathname;
       const currentPathname = window.location.pathname;
 
+      if(isTVPath(currentPathname)||isTVPath(targetPathname)){isNavigatingRef.current=false;NProgress.done(true);return originalPush.apply(this,args);}
       // /play 和 /live 页面：参数变化也显示进度条
       // 其他页面：仅路径变化时显示进度条
       if (currentPathname === '/play' || currentPathname === '/live' || targetPathname !== previousPathnameRef.current) {
@@ -52,6 +54,7 @@ export default function TopProgressBar() {
       const targetPathname = new URL(targetUrl, window.location.href).pathname;
       const currentPathname = window.location.pathname;
 
+      if(isTVPath(currentPathname)||isTVPath(targetPathname)){isNavigatingRef.current=false;NProgress.done(true);return originalReplace.apply(this,args);}
       // /play 和 /live 页面：参数变化也显示进度条
       // 其他页面：仅路径变化时显示进度条
       if (currentPathname === '/play' || currentPathname === '/live' || targetPathname !== previousPathnameRef.current) {
@@ -63,6 +66,7 @@ export default function TopProgressBar() {
 
     // 拦截 router.back
     router.back = function () {
+      if(isTVPath(window.location.pathname))return originalBack.apply(this);
       isNavigatingRef.current = true;
       NProgress.start();
       return originalBack.apply(this);
@@ -70,6 +74,7 @@ export default function TopProgressBar() {
 
     // 拦截 router.forward
     router.forward = function () {
+      if(isTVPath(window.location.pathname))return originalForward.apply(this);
       isNavigatingRef.current = true;
       NProgress.start();
       return originalForward.apply(this);
@@ -89,6 +94,7 @@ export default function TopProgressBar() {
           try {
             const targetOrigin = new URL(targetUrl, currentOrigin).origin;
             const targetPathname = new URL(targetUrl, currentOrigin).pathname;
+            if (isTVPath(window.location.pathname)||isTVPath(targetPathname))return;
             if (currentOrigin === targetOrigin && targetPathname !== previousPathnameRef.current) {
               isNavigatingRef.current = true;
               NProgress.start();
@@ -102,6 +108,7 @@ export default function TopProgressBar() {
 
     // 监听浏览器前进后退按钮
     const handlePopState = () => {
+      if(isTVPath(window.location.pathname))return;
       isNavigatingRef.current = true;
       NProgress.start();
     };

@@ -1,6 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import TVRow from './TVRow';
 import type { TVItem } from './types';
 import { fetchSearchResults } from './player/utils';
@@ -8,13 +7,11 @@ import { getTVSearchGroupKey, inferTVSearchType, getTVSearchYear } from '@/lib/t
 import type { SearchResult } from '@/lib/types';
 import { loadCinemaPage } from '@/lib/tv-cinema.client';
 
-export function TVFallbackSearch({ query }: { query: string }) {
-  return <a className='fouru-error-button tv-focusable' href={'/tv/search?q='+encodeURIComponent(query)}><Search size={17} aria-hidden='true'/>返回搜索</a>;
-}
-
 export default function TVFallbackRecommendations({ query, stype }: { query: string; stype?: string | null }) {
   const [items,setItems]=useState<TVItem[]>([]);
   const [related,setRelated]=useState(true);
+  const row=useRef<HTMLElement>(null);
+  useEffect(()=>{if(!items.length)return;const frame=window.requestAnimationFrame(()=>{if(document.activeElement===document.body)row.current?.querySelector<HTMLElement>('[data-tv-card-id]')?.focus({preventScroll:true});});return()=>window.cancelAnimationFrame(frame);},[items]);
   useEffect(()=>{
     let active=true;
     setItems([]);
@@ -54,5 +51,5 @@ export default function TVFallbackRecommendations({ query, stype }: { query: str
     return()=>{active=false;};
   },[query,stype]);
   if(!items.length)return null;
-  return <section className='samtv-tv-fallback' data-tv-detail-group='recommendations'><TVRow section={{title:related?'也许你想看':'热门推荐',items}}/></section>;
+  return <section ref={row} className='samtv-tv-fallback' data-tv-detail-group='recommendations'><TVRow section={{title:related?'也许你想看':'热门推荐',items}}/></section>;
 }

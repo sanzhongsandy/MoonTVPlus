@@ -1,7 +1,7 @@
 'use client';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { loadCinemaSections } from '@/lib/tv-cinema.client';
+import { loadCinemaSections,peekCinemaSections } from '@/lib/tv-cinema.client';
 import type { CinemaKey } from '@/lib/tv-cinema-catalogue';
 import TVLayout from './TVLayout';
 import TVRow from './TVRow';
@@ -13,11 +13,11 @@ export default function TVBrowsePage({ title, sections }: { title: string; secti
   const key = sections.join(',');
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    setRows([]);
-    void loadCinemaSections(key.split(',') as CinemaKey[], result => { if (alive) { setRows(result); setLoading(false); } }, () => alive).then(result => {
-      if (alive) { setRows(result); setLoading(false); }
-    });
+    const keys=key.split(',') as CinemaKey[];
+    const cached=peekCinemaSections(keys);
+    setRows(cached);setLoading(!cached.length);
+    const merge=(result:TVSection[])=>keys.flatMap(k=>{const row=result.find(r=>r.category===k)||cached.find(r=>r.category===k);return row?[row]:[];});
+    void loadCinemaSections(keys,result=>{if(alive){setRows(merge(result));setLoading(false);}},()=>alive).then(result=>{if(alive){setRows(merge(result));setLoading(false);}});
     return () => { alive = false; };
   }, [key]);
   return (

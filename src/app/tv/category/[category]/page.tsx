@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { cinemaCatalogue } from '@/lib/tv-cinema-catalogue';
-import { loadCinemaPage } from '@/lib/tv-cinema.client';
+import { loadCinemaPage,peekCinemaPage } from '@/lib/tv-cinema.client';
 import TVLayout from '@/components/tv/TVLayout';
 import TVCard from '@/components/tv/TVCard';
 import type { TVItem } from '@/components/tv/types';
@@ -21,14 +21,14 @@ export default function CategoryPage() {
     try {
       const result = await loadCinemaPage(category,page);
       if (token !== generation.current) return;
-      setItems(old => [...old,...result.items].filter((item,i,all) => all.findIndex(x=>x.id===item.id)===i));
+      setItems(old => page===1?result.items:[...old,...result.items].filter((item,i,all) => all.findIndex(x=>x.id===item.id)===i));
       setNext(result.nextPage);
     } catch { if(token===generation.current) setError(true); }
     finally { if(token===generation.current) { lock.current=false; setBusy(false); } }
   };
   useEffect(() => {
     const token = ++generation.current;
-    lock.current=false; setItems([]); setNext(1);
+    const cached=peekCinemaPage(category);lock.current=false;setItems(cached?.items||[]);setNext(cached?.nextPage??1);
     if(spec) void load(1,token);
     return () => { generation.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

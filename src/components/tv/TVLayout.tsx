@@ -11,7 +11,7 @@ import {
   Settings,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ReactNode, useEffect } from 'react';
 import { useTVPrivateLibraryEnabled } from './TVSessionProvider';
 
@@ -38,6 +38,7 @@ export default function TVLayout({
   fullBleed?: boolean;
 }) {
   const pathname = usePathname();
+  const router=useRouter();
   const privateLibraryEnabled=useTVPrivateLibraryEnabled();
   useEffect(() => {
     if (!showNav) return;
@@ -73,7 +74,8 @@ export default function TVLayout({
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={false}
+                    prefetch={item.href!=='/tv/private/quark' && item.href!=='/tv/me'}
+                    onFocus={()=>{if(!active&&item.href!=='/tv/private/quark'&&item.href!=='/tv/me')router.prefetch(item.href);}}
                     onClick={(event) => {
                       if (item.href === '/tv/private/quark' && !active) {
                         event.preventDefault();

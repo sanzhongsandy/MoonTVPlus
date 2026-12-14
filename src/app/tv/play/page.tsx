@@ -56,7 +56,7 @@ import { useTVFavorite } from '@/hooks/useTVFavorite';
 
 import { scrollTVPlayerControlIntoView } from '@/components/tv/player/focus';
 import TVNativeVideo from '@/components/tv/player/TVNativeVideo';
-import TVFallbackRecommendations, { TVFallbackSearch } from '@/components/tv/TVFallbackRecommendations';
+import TVFallbackRecommendations from '@/components/tv/TVFallbackRecommendations';
 import { quarkFolderMedia,matchingQuarkSubtitles,subtitleToVtt,type QuarkEntry } from '@/lib/quark-tv-library.client';
 import {
   type TVEpisodePlayback,
@@ -1029,6 +1029,7 @@ function TVPlayClient() {
     const onKey = (event: KeyboardEvent) => {
       // 虚拟遥控器会在多个目标派发同一个事件，每个按键只能处理一次。
       inputModeRef.current = 'remote';
+      if (!detail) return; // Error recommendations use the global TV remote.
       if (event.defaultPrevented) {
         if (showPanel && (event.key.startsWith('Arrow') || event.key === 'Enter' || event.key === 'Tab')) revealPanel();
         return;
@@ -1276,13 +1277,12 @@ function TVPlayClient() {
       <main
         data-tv-player-root
         data-tv-controls-open='true'
+        data-tv-fallback-page
         className='fixed inset-0 overflow-y-auto bg-black p-6 text-[#ededed]'
       >
         <div className='samtv-tv-fallback-error flex items-center justify-center'>
           <BrandError title={/未找到.*播放源/.test(error) ? '暂未找到片源' : '暂时无法播放'} message={error || '播放信息不存在'} compact>
-            <TVFallbackSearch query={searchQuery || title || ''}/>
-            <ErrorRetry autoFocus onClick={() => window.location.reload()} />
-            <ErrorHome href='/tv' />
+            {!/未找到|不存在|无片源|没有.*片源/.test(error||'播放信息不存在')&&<><ErrorRetry onClick={() => window.location.reload()} /><ErrorHome href='/tv' /></>}
           </BrandError>
         </div>
         {searchParams.get('source') !== 'quark-personal' && <TVFallbackRecommendations query={searchQuery || title || ''} stype={searchParams.get('stype')}/>}

@@ -52,7 +52,7 @@ import {
   getTVErrorMessage,
 } from '@/components/tv/player/utils';
 import TVLayout from '@/components/tv/TVLayout';
-import TVFallbackRecommendations, { TVFallbackSearch } from '@/components/tv/TVFallbackRecommendations';
+import TVFallbackRecommendations from '@/components/tv/TVFallbackRecommendations';
 
 type SourceTestInfo = {
   quality: string;
@@ -669,9 +669,7 @@ function TVDetailClient() {
           <div className='relative'>
             <div data-tv-detail-group='hero' className='samtv-tv-fallback-error flex items-center justify-center'>
               <BrandError title={/未找到.*播放源/.test(error) ? '暂未找到片源' : '暂时无法打开详情'} message={error || '详情不存在'} compact>
-                <TVFallbackSearch query={searchQuery || title || ''} />
-                <ErrorRetry autoFocus onClick={() => window.location.reload()} />
-                <ErrorHome href='/tv' />
+                {!/未找到|不存在|无片源|没有.*片源/.test(error||'详情不存在')&&<><ErrorRetry onClick={() => window.location.reload()} /><ErrorHome href='/tv' /></>}
               </BrandError>
             </div>
             {source !== 'quark-personal' && <TVFallbackRecommendations query={searchQuery || title || ''} stype={stype}/>}

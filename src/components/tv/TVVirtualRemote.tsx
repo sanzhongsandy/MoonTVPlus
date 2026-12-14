@@ -256,7 +256,14 @@ function moveHorizontalRowFocus(
 
 function focusElement(element: HTMLElement, alignShelf = false) {
   try { element.focus({ preventScroll: true }); } catch { element.focus(); }
-  const inFixedChrome = Boolean(element.closest('header, [data-tv-remote], [data-tv-player-control], [data-tv-player-root]'));
+  if(element.closest('[data-tv-cinema-hero]')){
+    // A hero focus must show the whole banner, not just its bottom button.
+    window.scrollTo(0,0);
+    document.documentElement.scrollTop=0;document.body.scrollTop=0;
+    window.requestAnimationFrame(()=>{if(document.activeElement===element)window.scrollTo(0,0);});
+    return;
+  }
+  const inFixedChrome = Boolean(element.closest('header, [data-tv-remote], [data-tv-player-control]') || (element.closest('[data-tv-player-root]')&&!element.closest('[data-tv-fallback-page]')));
   if (inFixedChrome) { scrollIntoScrollableParent(element); return; }
 
   // Scroll exactly once for each key press. The banner is ordinary page content,
@@ -296,6 +303,8 @@ function moveShelfVertically(active: HTMLElement, direction: 'up' | 'down', elem
   const shelves = Array.from(document.querySelectorAll<HTMLElement>(shelfSelector)).filter(s => shelfCards(s, elements).length > 0);
   const index = shelves.indexOf(shelf);
   if (index < 0) return false;
+  const hero=elements.find(el=>el.matches('[data-tv-hero-card][aria-current="true"]'))||elements.find(el=>el.hasAttribute('data-tv-hero-card'));
+  if(index===0&&direction==='up'&&hero){focusElement(hero);return true;}
   const entry = elements.find(el => shelf.contains(el) && el.dataset.tvCategoryEntry === 'true');
   if (entry) {
     const cards = shelfCards(shelf, elements);
@@ -317,7 +326,6 @@ function moveShelfVertically(active: HTMLElement, direction: 'up' | 'down', elem
         : findByFocusId(nextCards, shelfMemory.get(window.location.pathname + ':' + next.dataset.tvShelf)) || nextCards[0] || nextEntry;
       if (target) focusElement(target, true);
     } else if (direction === 'up') {
-      const hero = elements.find(el => el.dataset.tvFocusId === 'cinema-featured');
       if (hero) focusElement(hero);
     }
     return true;
@@ -333,7 +341,6 @@ function moveShelfVertically(active: HTMLElement, direction: 'up' | 'down', elem
   const next = shelves[index + (direction === 'down' ? 1 : -1)];
   if (!next) {
     if (direction === 'up') {
-      const hero = elements.find(el => el.dataset.tvFocusId === 'cinema-featured');
       if (hero) focusElement(hero);
     }
     return true; // End of list: never jump diagonally to the rail.
@@ -492,9 +499,26 @@ function moveSpatialFocus(
           const r = el.getBoundingClientRect();
           return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= sideRail.getBoundingClientRect().right && r.right <= window.innerWidth;
         });
-        const target = remembered || firstCard || visible || content[0];
+        const hero=content.find(el=>el.matches('[data-tv-hero-card][aria-current="true"]'))||content.find(el=>el.hasAttribute('data-tv-hero-card'));
+        const target = hero || remembered || firstCard || visible || content[0];
         if (target) focusElement(target, Boolean(target.closest(shelfSelector)));
       }
+      return;
+    }
+    if(active.hasAttribute('data-tv-hero-card')){
+      const cards=content.filter(el=>el.hasAttribute('data-tv-hero-card'));
+      const index=cards.indexOf(active);
+      if(direction==='left'&&index===0){
+        const target=nav.find(el=>el.getAttribute('aria-current')==='page')||nav[0];
+        if(target)focusElement(target);
+      }else if(direction==='left'||direction==='right'){
+        const target=cards[index+(direction==='right'?1:-1)];
+        if(target)focusElement(target);
+      }else if(direction==='down'){
+        const firstShelf=document.querySelector<HTMLElement>(shelfSelector);
+        const first=firstShelf&&(shelfCards(firstShelf,content)[0]||content.find(el=>firstShelf.contains(el)));
+        if(first)focusElement(first,true);
+      }else window.scrollTo(0,0);
       return;
     }
     if (active.dataset.tvCategoryEntry === 'true') {
@@ -830,7 +854,7 @@ export default function TVVirtualRemote() {
 
       if (isTVBackKey(event)) {
         const path = window.location.pathname;
-        const playerPage = path === '/tv/play' || path === '/tv/live/play';
+        const playerPage = (path === '/tv/play' || path === '/tv/live/play') && !document.querySelector('[data-tv-fallback-page]');
         // 播放页需要优先用返回键关闭选集/频道面板，不能被全局遥控器直接 history.back。
         if (!playerPage) {
           event.preventDefault();
@@ -857,7 +881,7 @@ export default function TVVirtualRemote() {
   useEffect(() => {
     const rail = document.querySelector<HTMLElement>('[data-tv-side-nav="true"]');
     if (!rail) return;
-    const remembered = cataloguePath.test(pathname) ? pageMemory.get(pathname) : undefined;
+    const remembered = pathname!=='/tv'&&cataloguePath.test(pathname) ? pageMemory.get(pathname) : undefined;
     let cancelled = false;
     let observer: MutationObserver | undefined;
     const stop = () => { cancelled = true; observer?.disconnect(); };

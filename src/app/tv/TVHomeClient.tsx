@@ -1,7 +1,7 @@
 'use client';
 
-import { loadCinemaSections } from '@/lib/tv-cinema.client';
-import { HOME_CINEMA_KEYS, cinemaCatalogue } from '@/lib/tv-cinema-catalogue';
+import { loadCinemaSections, peekCinemaSections, CINEMA_FRESH_MS } from '@/lib/tv-cinema.client';
+import { HOME_CINEMA_KEYS } from '@/lib/tv-cinema-catalogue';
 
 import BrandLoader from '@/components/BrandLoader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -164,14 +164,15 @@ export default function TVHomeClient() {
       }
     );
     let refreshing = false;
-    let memoryRows: TVSection[] = [];
+    let memoryRows: TVSection[] = peekCinemaSections(HOME_CINEMA_KEYS);
+    if(memoryRows.length){setSections(current=>[...current.filter(row=>!row.category),...memoryRows]);setLoading(false);}
     async function load() {
       if (refreshing) return;
       refreshing = true;
-      const prior = memoryRows.filter(row => typeof row.updatedAt === 'number' && Date.now() - row.updatedAt < 24 * 3600000);
+      const prior = memoryRows.filter(row => typeof row.updatedAt === 'number' && Date.now() - row.updatedAt < 7 * 86400000);
       const due = HOME_CINEMA_KEYS.filter(key => {
         const row = prior.find(s => s.category === key);
-        return !row || Date.now() - (row.updatedAt || 0) >= Math.max(cinemaCatalogue(key)?.ttl || 3600, 1800) * 1000;
+        return !row || Date.now() - (row.updatedAt || 0) >= CINEMA_FRESH_MS;
       });
       const [records, favorites, recommendations] = await Promise.all([
         getAllPlayRecords().catch(() => ({})),
