@@ -11,6 +11,8 @@ import {
   Heart,
   ListVideo,
   Loader2,
+  Maximize,
+  Minimize,
   Pause,
   Play,
   RotateCcw,
@@ -77,6 +79,18 @@ type TVEpisodeFocusDirection = 'up' | 'down' | 'left' | 'right';
 type TVPlayerDialog = 'episodes' | 'quality' | 'subtitles' | 'audio';
 type TVAudioTrack = {index:number;label:string;selected:boolean};
 type TVAudioElement = HTMLVideoElement & {audioTracks?:ArrayLike<{label?:string;language?:string;enabled:boolean}>};
+type PlayerFullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitFullscreenEnabled?: boolean;
+  webkitExitFullscreen?: () => void | Promise<void>;
+};
+type PlayerFullscreenElement = HTMLElement & {
+  webkitRequestFullscreen?: () => void | Promise<void>;
+};
+function playerFullscreenElement() {
+  const doc = document as PlayerFullscreenDocument;
+  return doc.fullscreenElement || doc.webkitFullscreenElement || null;
+}
 const qualityName=(label:string)=>({'TV 原画':'原画','TV low':'流畅','TV normal':'标清','TV high':'高清','TV super':'超清','TV 2k':'2K','TV 4k':'4K'} as Record<string,string>)[label]||label.replace(/^TV /,'');
 
 function blurTVPlayerControl() {
@@ -273,6 +287,43 @@ function TVPlayClient() {
   const [resolving, setResolving] = useState(false);
   const [error, setError] = useState('');
   const [showPanel, setShowPanel] = useState(true);
+  const playerRootRef = useRef<HTMLElement | null>(null);
+  const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fullscreenNotice, setFullscreenNotice] = useState('');
+  useEffect(() => {
+    const doc = document as PlayerFullscreenDocument;
+    const root = document.documentElement as PlayerFullscreenElement;
+    const update = () => {
+      setIsFullscreen(Boolean(playerRootRef.current && playerFullscreenElement() === playerRootRef.current));
+      setFullscreenAvailable(Boolean((root.requestFullscreen && doc.fullscreenEnabled !== false) || (root.webkitRequestFullscreen && doc.webkitFullscreenEnabled !== false)));
+    };
+    update();
+    document.addEventListener('fullscreenchange', update);
+    document.addEventListener('webkitfullscreenchange', update);
+    return () => {
+      document.removeEventListener('fullscreenchange', update);
+      document.removeEventListener('webkitfullscreenchange', update);
+    };
+  }, []);
+  const toggleFullscreen = async () => {
+    const root = playerRootRef.current as PlayerFullscreenElement | null;
+    if (!root) return;
+    const doc = document as PlayerFullscreenDocument;
+    setFullscreenNotice('');
+    try {
+      if (playerFullscreenElement() === root) {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else if (root.requestFullscreen && doc.fullscreenEnabled !== false) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        await root.webkitRequestFullscreen();
+      }
+    } catch {
+      setFullscreenNotice('当前浏览器无法切换全屏');
+    }
+  };
   const [showEpisodes, setShowEpisodes] = useState(false);
   const [activeDialog,setActiveDialog]=useState<TVPlayerDialog>('episodes');
   const [audioTracks,setAudioTracks]=useState<TVAudioTrack[]>([]);
@@ -905,6 +956,8 @@ function TVPlayClient() {
     const onKey = (event: KeyboardEvent) => {
       // 虚拟遥控器会在多个目标派发同一个事件，每个按键只能处理一次。
       if (event.defaultPrevented) return;
+      // Let the browser exit native fullscreen without triggering TV back navigation.
+      if (event.key === 'Escape' && playerFullscreenElement()) return;
 
       // 错误提示中的按钮继续接收方向键和确认键。
       if (
@@ -1187,7 +1240,11 @@ function TVPlayClient() {
 
   return (
     <main
+      ref={playerRootRef}
       data-tv-player-root
+      onPointerMove={(event) => {
+        if (event.pointerType === 'mouse') revealPanel();
+      }}
       data-tv-controls-open={
         showPanel || showEpisodes
           ? 'true'
@@ -1345,15 +1402,15 @@ function TVPlayClient() {
       </div>
 
       <div
-        className={`absolute left-6 right-6 top-6 flex justify-end lg:left-8 lg:right-8 lg:top-8 transition-opacity duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        className={`pointer-events-none absolute left-6 right-6 top-6 flex justify-center lg:left-8 lg:right-8 lg:top-8 transition-opacity duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           showPanel ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
         }`}
       >
-        <div className='min-w-0 rounded-2xl bg-[#19191b]/95 px-4 py-3 text-right'>
-          <div className='max-w-[60vw] truncate text-2xl font-medium'>
+        <div className='min-w-0 max-w-full rounded-xl bg-black/10 px-4 py-2 text-center [text-shadow:0_1px_5px_rgba(0,0,0,0.9)]'>
+          <div className='max-w-[85vw] truncate text-2xl font-medium'>
             {detail.title}
           </div>
-          <div className='mt-1 max-w-[60vw] truncate text-lg text-[#a1a1a6]'>
+          <div className='mt-1 max-w-[85vw] truncate text-lg text-white/75'>
             {episodeTitle} · {detail.source_name}{playback?.label?' · '+playback.label:''}
           </div>
         </div>
@@ -1410,6 +1467,19 @@ function TVPlayClient() {
             <button type='button' data-tv-player-control data-tv-player-dialog-trigger='subtitles' onClick={event=>openPlayerDialog('subtitles',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>字幕</button>
             <button type='button' data-tv-player-control data-tv-player-dialog-trigger='audio' onClick={event=>openPlayerDialog('audio',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>声轨</button>
             {detail.source==='quark-personal'&&<button type='button' data-tv-player-control aria-pressed={autoNext} onClick={()=>{const next=!autoNext;setAutoNext(next);saveTVQuarkAutoNext(next);}} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>连播 · {autoNext?'开':'关'}</button>}
+            {fullscreenAvailable && (
+              <button
+                type='button'
+                data-tv-player-control
+                aria-label={isFullscreen ? '退出全屏' : '全屏'}
+                aria-pressed={isFullscreen}
+                onClick={() => { revealPanel(); void toggleFullscreen(); }}
+                className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium outline-none hover:bg-[#303033]'
+              >
+                {isFullscreen ? <Minimize className='h-[18px] w-[18px]' aria-hidden='true'/> : <Maximize className='h-[18px] w-[18px]' aria-hidden='true'/>}
+                {isFullscreen ? '退出全屏' : '全屏'}
+              </button>
+            )}
             <button
               aria-pressed={favorited}
               onClick={toggleFavorite}
@@ -1440,10 +1510,8 @@ function TVPlayClient() {
                 className='h-[18px] w-[18px]'
               />
             </button>
-            <span className='shrink-0 whitespace-nowrap px-2 text-lg tabular-nums text-[#a1a1a6]'>
-              {formatTVTime(time.current)} / {formatTVTime(time.duration)}
-            </span>
           </div>
+          {fullscreenNotice && <p role='status' className='px-3 pb-2 text-sm text-neutral-300'>{fullscreenNotice}</p>}
         </div>
         <div className='mt-3 rounded-2xl bg-[#19191b]/95 p-4'>
           <input

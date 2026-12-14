@@ -89,12 +89,13 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
                 ? <Folder className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0 text-amber-400'}/>
                 : <Film className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0'}/>}
               {isList ? (
-                <span className='flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1'>
-                  <span className='min-w-0 flex-[1_1_12rem] break-words leading-snug'>{item.name}</span>
-                  <span className={'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-base tabular-nums '+muted}>
+                <span className='flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1'>
+                  <span className='min-w-0 max-w-full break-words leading-snug'>{item.name}</span>
+                  {(date || size) && <span className={'flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-base leading-tight tabular-nums '+muted}>
                     {date && <span>{date}</span>}
-                    {size && <span className='whitespace-nowrap sm:min-w-[5.5rem] sm:text-right'>{size}</span>}
-                  </span>
+                    {date && size && <span aria-hidden='true'>·</span>}
+                    {size && <span className='whitespace-nowrap'>{size}</span>}
+                  </span>}
                 </span>
               ) : (
                 <span className='min-w-0 flex-1'>
