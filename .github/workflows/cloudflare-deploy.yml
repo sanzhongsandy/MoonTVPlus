@@ -18,7 +18,7 @@ permissions:
 jobs:
   deploy:
     # One-time authorized release; all other deployments remain manual.
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Remove retired watch room and Durable Object once (2026-12-14)'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Remove remaining watch room consumers and retired media hooks once (2026-12-14)'
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Pages
 
@@ -168,7 +168,7 @@ jobs:
 
       - name: Check removed watch-room runtime references
         run: |
-          if git grep -n -E 'WatchRoomProvider|useWatchRoom|usePlaySync|watch-room-socket|watch-room-hub|socket-io-protocol|@/types/watch-room' -- src cloudflare-worker.ts server.js; then
+          if git grep -n -E 'WatchRoomProvider|useWatchRoom|usePlaySync|watch-room-socket|watch-room-hub|socket-io-protocol|@/types/watch-room|useVoiceChat|useScreenShare' -- src cloudflare-worker.ts server.js; then
             echo 'Unexpected retired module reference'; exit 1
           fi
           node --check server.js
