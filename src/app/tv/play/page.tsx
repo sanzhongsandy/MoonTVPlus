@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  type CSSProperties,
   type FocusEvent,
   Suspense,
   useCallback,
@@ -378,6 +379,11 @@ function TVPlayClient() {
   } | null>(null);
   const digitTimerRef = useRef<number | null>(null);
   const idleTimerRef = useRef<number | null>(null);
+  const inputModeRef = useRef<'pointer' | 'remote'>('remote');
+  const seekingPointerRef = useRef(false);
+  useEffect(() => {
+    inputModeRef.current = window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'pointer' : 'remote';
+  }, []);
   const seekHintTimerRef = useRef<number | null>(null);
   const menuKeyTimeRef = useRef(0);
   const skippedIntroRef = useRef('');
@@ -767,13 +773,32 @@ function TVPlayClient() {
 
   const revealPanel = useCallback(() => {
     setShowPanel(true);
-    if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
-    if (showEpisodes) return;
+    if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = null;
+    if (showEpisodes || !isPlaying || seekingPointerRef.current || loading || playbackError || error) return;
     idleTimerRef.current = window.setTimeout(() => {
-      setShowPanel(false);
+      idleTimerRef.current = null;
+      if (seekingPointerRef.current) return;
       blurTVPlayerControl();
-    }, 10000);
-  }, [showEpisodes]);
+      setShowPanel(false);
+    }, inputModeRef.current === 'pointer' ? 1500 : 3000);
+  }, [showEpisodes, isPlaying, loading, playbackError, error]);
+
+  useEffect(() => {
+    const endSeek = () => {
+      if (!seekingPointerRef.current) return;
+      seekingPointerRef.current = false;
+      revealPanel();
+    };
+    window.addEventListener('pointerup', endSeek);
+    window.addEventListener('pointercancel', endSeek);
+    window.addEventListener('blur', endSeek);
+    return () => {
+      window.removeEventListener('pointerup', endSeek);
+      window.removeEventListener('pointercancel', endSeek);
+      window.removeEventListener('blur', endSeek);
+    };
+  }, [revealPanel]);
 
   const openPlayerDialog = (dialog: TVPlayerDialog, trigger: HTMLElement) => {
     dialogReturnFocusRef.current = { trigger, dialog };
@@ -834,12 +859,12 @@ function TVPlayClient() {
 
 
   useEffect(() => {
-    if (showPanel || showEpisodes)
+    if (showPanel || showEpisodes || !isPlaying)
       revealPanel();
     return () => {
       if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
     };
-  }, [revealPanel, showEpisodes, showPanel]);
+  }, [revealPanel, showEpisodes, showPanel, isPlaying]);
 
   const updatePlaybackUrl = (target: SearchResult, index: number) => {
     const nextUrl = new URL(window.location.href);
@@ -958,6 +983,7 @@ function TVPlayClient() {
       if (event.defaultPrevented) return;
       // Let the browser exit native fullscreen without triggering TV back navigation.
       if (event.key === 'Escape' && playerFullscreenElement()) return;
+      inputModeRef.current = 'remote';
 
       // 错误提示中的按钮继续接收方向键和确认键。
       if (
@@ -1017,6 +1043,7 @@ function TVPlayClient() {
         }, 850);
       }
       if (event.key === 'Enter') {
+        revealPanel();
         const active = document.activeElement;
         const isControlFocused =
           active instanceof HTMLElement &&
@@ -1077,6 +1104,7 @@ function TVPlayClient() {
         event.preventDefault();
         const base = event.repeat ? 30 : 10;
         seekBy(event.key === 'ArrowLeft' ? -base : base, true);
+        // Keep the existing remote quick-seek shortcut and show its seek overlay.
         return;
       }
 
@@ -1243,7 +1271,16 @@ function TVPlayClient() {
       ref={playerRootRef}
       data-tv-player-root
       onPointerMove={(event) => {
-        if (event.pointerType === 'mouse') revealPanel();
+        if (event.pointerType === 'mouse') {
+          inputModeRef.current = 'pointer';
+          revealPanel();
+        }
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType === 'mouse' || event.pointerType === 'touch' || event.pointerType === 'pen') {
+          inputModeRef.current = event.pointerType === 'mouse' ? 'pointer' : 'remote';
+          revealPanel();
+        }
       }}
       data-tv-controls-open={
         showPanel || showEpisodes
@@ -1393,24 +1430,14 @@ function TVPlayClient() {
       )}
 
       <div
-        className={`absolute inset-0 pointer-events-none transition-opacity duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          showPanel ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
-        }`}
+        data-visible={showPanel ? 'true' : 'false'}
+        className='samtv-player-title pointer-events-none absolute inset-x-4 flex justify-center'
       >
-        <div className='absolute inset-x-0 top-0 h-44 bg-gradient-to-b from-black/90 to-transparent' />
-        <div className='absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/95 to-transparent' />
-      </div>
-
-      <div
-        className={`pointer-events-none absolute left-6 right-6 top-6 flex justify-center lg:left-8 lg:right-8 lg:top-8 transition-opacity duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          showPanel ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
-        }`}
-      >
-        <div className='min-w-0 max-w-full rounded-xl bg-black/10 px-4 py-2 text-center [text-shadow:0_1px_5px_rgba(0,0,0,0.9)]'>
-          <div className='max-w-[85vw] truncate text-2xl font-medium'>
+        <div className='min-w-0 max-w-full px-3 py-1 text-center'>
+          <div className='max-w-[85vw] truncate font-medium'>
             {detail.title}
           </div>
-          <div className='mt-1 max-w-[85vw] truncate text-lg text-white/75'>
+          <div className='mt-1 max-w-[85vw] truncate text-sm text-white/85'>
             {episodeTitle} · {detail.source_name}{playback?.label?' · '+playback.label:''}
           </div>
         </div>
@@ -1418,20 +1445,20 @@ function TVPlayClient() {
 
       <div
         data-tv-player-control
-        className={`absolute bottom-6 left-6 right-6 lg:left-8 lg:right-8 transition-opacity duration-[160ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-          showPanel ? 'opacity-100' : 'invisible pointer-events-none opacity-0'
-        }`}
+        data-visible={showPanel ? 'true' : 'false'}
+        aria-hidden={!showPanel}
+        className='samtv-player-controls absolute'
       >
-        <div className='rounded-2xl border border-white/[0.08] bg-[#19191b]/95 p-2'>
+        <div className='samtv-player-actions'>
           <div
             onFocusCapture={scrollFocusedControlIntoView}
-            className='flex items-center gap-2 overflow-x-auto overscroll-x-contain p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_button]:shrink-0 [&_button]:whitespace-nowrap'
+            className='samtv-player-toolbar flex items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_button]:shrink-0 [&_button]:whitespace-nowrap'
           >
             <button
               ref={playPauseButtonRef}
               onClick={() => setToggleCommand((value) => value + 1)}
               data-tv-player-control
-              className='tv-focusable tv-focusable-light flex min-h-14 cursor-pointer items-center gap-2 rounded-lg bg-[#ededed] px-5 py-3 text-xl font-medium text-[#141415] outline-none hover:bg-white'
+              className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg font-medium outline-none'
             >
               {isPlaying ? (
                 <Pause
@@ -1454,7 +1481,7 @@ function TVPlayClient() {
               }
               data-tv-player-dialog-trigger='episodes'
               data-tv-player-control
-              className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium outline-none hover:bg-[#303033]'
+              className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg font-medium outline-none'
             >
               <ListVideo
                 strokeWidth={1.5}
@@ -1463,10 +1490,10 @@ function TVPlayClient() {
               />
               选集
             </button>}
-            {detail.source==='quark-personal'&&<button type='button' data-tv-player-control data-tv-player-dialog-trigger='quality' onClick={event=>openPlayerDialog('quality',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>画质{playback?.label?' · '+qualityName(playback.label):''}</button>}
-            <button type='button' data-tv-player-control data-tv-player-dialog-trigger='subtitles' onClick={event=>openPlayerDialog('subtitles',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>字幕</button>
-            <button type='button' data-tv-player-control data-tv-player-dialog-trigger='audio' onClick={event=>openPlayerDialog('audio',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>声轨</button>
-            {detail.source==='quark-personal'&&<button type='button' data-tv-player-control aria-pressed={autoNext} onClick={()=>{const next=!autoNext;setAutoNext(next);saveTVQuarkAutoNext(next);}} className='tv-focusable shrink-0 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium'>连播 · {autoNext?'开':'关'}</button>}
+            {detail.source==='quark-personal'&&<button type='button' data-tv-player-control data-tv-player-dialog-trigger='quality' onClick={event=>openPlayerDialog('quality',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg font-medium'>画质{playback?.label?' · '+qualityName(playback.label):''}</button>}
+            <button type='button' data-tv-player-control data-tv-player-dialog-trigger='subtitles' onClick={event=>openPlayerDialog('subtitles',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg font-medium'>字幕</button>
+            <button type='button' data-tv-player-control data-tv-player-dialog-trigger='audio' onClick={event=>openPlayerDialog('audio',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg font-medium'>声轨</button>
+            {detail.source==='quark-personal'&&<button type='button' data-tv-player-control aria-pressed={autoNext} onClick={()=>{const next=!autoNext;setAutoNext(next);saveTVQuarkAutoNext(next);}} className='tv-focusable shrink-0 rounded-lg font-medium'>连播 · {autoNext?'开':'关'}</button>}
             {fullscreenAvailable && (
               <button
                 type='button'
@@ -1474,7 +1501,7 @@ function TVPlayClient() {
                 aria-label={isFullscreen ? '退出全屏' : '全屏'}
                 aria-pressed={isFullscreen}
                 onClick={() => { revealPanel(); void toggleFullscreen(); }}
-                className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium outline-none hover:bg-[#303033]'
+                className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg font-medium outline-none'
               >
                 {isFullscreen ? <Minimize className='h-[18px] w-[18px]' aria-hidden='true'/> : <Maximize className='h-[18px] w-[18px]' aria-hidden='true'/>}
                 {isFullscreen ? '退出全屏' : '全屏'}
@@ -1484,9 +1511,7 @@ function TVPlayClient() {
               aria-pressed={favorited}
               onClick={toggleFavorite}
               data-tv-player-control
-              className={`tv-focusable flex cursor-pointer items-center gap-2 rounded-lg px-4 py-3 text-xl font-medium outline-none ${
-                favorited ? 'bg-[#303033]' : 'bg-[#232325]'
-              }`}
+              className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg font-medium outline-none'
             >
               <Heart
                 strokeWidth={1.5}
@@ -1501,7 +1526,7 @@ function TVPlayClient() {
               onClick={() => switchEpisode(episodeIndex + 1)}
               disabled={detail.source==='quark-personal'?(folderIndex<0||folderIndex>=(folderMedia?.files.length||0)-1):episodeIndex>=detail.episodes.length-1}
               data-tv-player-control
-              className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg bg-[#232325] px-4 py-3 text-xl font-medium outline-none hover:bg-[#303033]'
+              className='tv-focusable flex cursor-pointer items-center gap-2 rounded-lg font-medium outline-none'
             >
               下一集
               <SkipForward
@@ -1513,7 +1538,7 @@ function TVPlayClient() {
           </div>
           {fullscreenNotice && <p role='status' className='px-3 pb-2 text-sm text-neutral-300'>{fullscreenNotice}</p>}
         </div>
-        <div className='mt-3 rounded-2xl bg-[#19191b]/95 p-4'>
+        <div className='samtv-player-progress'>
           <input
             aria-label='播放进度'
             data-tv-no-focus='true'
@@ -1523,10 +1548,18 @@ function TVPlayClient() {
             max={Math.max(1, time.duration || 1)}
             step='1'
             value={Math.min(time.current, time.duration || time.current)}
-            onChange={(e) => seekTo(Number(e.target.value))}
-            className='h-6 w-full cursor-pointer accent-[#ededed]'
+            onPointerDown={() => {
+              seekingPointerRef.current = true;
+              revealPanel();
+            }}
+            onChange={(e) => {
+              seekTo(Number(e.target.value));
+              revealPanel();
+            }}
+            style={{ '--samtv-progress': `${time.duration > 0 ? Math.max(0, Math.min(100, time.current / time.duration * 100)) : 0}%` } as CSSProperties}
+            className='samtv-player-range w-full cursor-pointer'
           />
-          <div className='mt-1 flex items-center justify-between text-lg tabular-nums text-[#a1a1a6]'>
+          <div className='samtv-player-times flex items-center justify-between tabular-nums'>
             <span>{formatTVTime(time.current)}</span>
             <span>
               {time.duration
