@@ -147,13 +147,13 @@ export default function TVRecordMenu({
     >
       <div
         ref={panelRef}
-        className='w-[560px] max-w-full rounded-[32px] border border-white/10 bg-slate-950 p-8 shadow-2xl shadow-black/80'
+        className='w-[360px] max-w-full rounded-xl border border-white/10 bg-slate-950 p-4 shadow-xl shadow-black/80'
       >
-        <p className='mb-2 text-lg text-slate-400'>观看记录</p>
-        <h2 id='tv-record-menu-title' className='text-3xl font-black'>
+        <p className='mb-2 text-base text-slate-400'>观看记录</p>
+        <h2 id='tv-record-menu-title' className='text-base font-black'>
           {item.title}
         </h2>
-        <div role='menu' aria-label='观看记录操作' className='mt-7 space-y-4'>
+        <div role='menu' aria-label='观看记录操作' className='mt-3 space-y-2'>
           <button
             type='button'
             role='menuitem'
@@ -166,7 +166,7 @@ export default function TVRecordMenu({
                   `/tv/detail?title=${encodeURIComponent(item.title)}`
               );
             }}
-            className='tv-focusable flex min-h-20 w-full cursor-pointer items-center gap-4 rounded-2xl bg-white/10 px-6 py-5 text-2xl font-bold outline-none aria-disabled:opacity-50'
+            className='tv-focusable flex min-h-11 w-full cursor-pointer items-center gap-4 rounded-2xl bg-white/10 px-3 py-2 text-base font-bold outline-none aria-disabled:opacity-50'
           >
             <Info className='h-7 w-7' aria-hidden='true' />
             {item.origin === 'live' ? '进入频道' : '进入详情页'}
@@ -176,7 +176,7 @@ export default function TVRecordMenu({
             role='menuitem'
             aria-disabled={deleting}
             onClick={() => void removeRecord()}
-            className='tv-focusable flex min-h-20 w-full cursor-pointer items-center gap-4 rounded-2xl bg-rose-500/15 px-6 py-5 text-2xl font-bold text-rose-200 outline-none aria-disabled:opacity-50'
+            className='tv-focusable flex min-h-11 w-full cursor-pointer items-center gap-4 rounded-2xl bg-rose-500/15 px-3 py-2 text-base font-bold text-rose-200 outline-none aria-disabled:opacity-50'
           >
             {deleting ? (
               <Loader2 className='h-7 w-7 animate-spin' aria-hidden='true' />
@@ -187,11 +187,11 @@ export default function TVRecordMenu({
           </button>
         </div>
         {error && (
-          <p role='alert' className='mt-5 text-lg text-rose-300'>
+          <p role='alert' className='mt-5 text-base text-rose-300'>
             {error}
           </p>
         )}
-        <p className='mt-6 text-center text-lg text-slate-400'>返回键关闭</p>
+        <p className='mt-6 text-center text-base text-slate-400'>返回键关闭</p>
       </div>
     </div>,
     document.body

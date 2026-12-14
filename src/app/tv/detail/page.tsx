@@ -335,6 +335,7 @@ function TVDetailClient() {
     const frame = window.requestAnimationFrame(() => {
       if (!document.activeElement || document.activeElement === document.body) {
         playButtonRef.current?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
       }
     });
     return () => window.cancelAnimationFrame(frame);
@@ -628,9 +629,9 @@ function TVDetailClient() {
 
   return (
     <TVLayout showNav={false} fullBleed>
-      <div className='relative min-h-screen bg-[#050505] pb-20'>
+      <div data-tv-detail-page className='samtv-tv-detail relative bg-[#050505] pb-8'>
         <div
-          className='pointer-events-none absolute inset-x-0 top-0 h-screen overflow-hidden'
+          className='pointer-events-none absolute inset-x-0 top-0 h-[68vh] overflow-hidden'
           aria-hidden='true'
         >
           {artwork && (
@@ -675,12 +676,12 @@ function TVDetailClient() {
           </div>
         ) : (
           <>
-            <section className='relative flex min-h-[88vh] flex-col justify-end px-6 pb-12 pt-40 sm:px-12 md:pb-16 md:pt-[26vh] lg:px-[5.5vw]'>
+            <section data-tv-detail-group='hero' className='samtv-tv-detail-hero relative flex flex-col justify-end'>
               <div className='max-w-[62rem]'>
-                <h1 className='break-words text-[clamp(2.5rem,5.5vw,6.25rem)] font-black leading-[1.15] tracking-wide text-white [text-shadow:0_2px_24px_rgba(0,0,0,0.35)]'>
+                <h1 className='break-words font-black leading-[1.15] tracking-wide text-white [text-shadow:0_2px_24px_rgba(0,0,0,0.35)]'>
                   {detail.title}
                 </h1>
-                <div className='mt-5 flex flex-wrap items-center gap-x-5 gap-y-3 text-lg font-medium text-white/90 md:text-2xl'>
+                <div className='mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-base font-medium text-white/90'>
                   {metadata?.rating && (
                     <span
                       className='flex items-center gap-2 font-bold text-rose-500'
@@ -695,7 +696,7 @@ function TVDetailClient() {
                   )}
                   {genres && <span>{genres}</span>}
                 </div>
-                <div className='mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-base text-white/55 md:text-xl'>
+                <div className='mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/65'>
                   {releaseDate && <span>{releaseDate}</span>}
                   {detail.vod_remarks && <span>· {detail.vod_remarks}</span>}
                   {playbackSource && (
@@ -705,19 +706,20 @@ function TVDetailClient() {
                   )}
                 </div>
                 {overview && (
-                  <p className='mt-7 line-clamp-4 max-w-[60rem] text-lg leading-relaxed text-white/75 md:text-xl 2xl:text-2xl'>
+                  <p className='mt-3 line-clamp-3 max-w-[48rem] text-base leading-relaxed text-white/75'>
                     {overview}
                   </p>
                 )}
                 <div
-                  className='mt-8 flex items-center gap-4'
+                  className='mt-4 flex items-center gap-3'
                   data-tv-focus-row='horizontal'
                 >
                   <button
                     ref={playButtonRef}
+                    id='tv-detail-play'
                     type='button'
                     onClick={() => play()}
-                    className='tv-focusable tv-focusable-light flex min-h-16 cursor-pointer items-center justify-center gap-3 rounded-full bg-white px-8 py-4 text-2xl font-bold text-black outline-none transition-colors hover:bg-neutral-200 md:min-h-20 md:px-10 md:text-3xl'
+                    className='tv-focusable tv-focusable-light tv-detail-play flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white font-semibold text-black outline-none transition-colors hover:bg-neutral-200'
                   >
                     <Play
                       className='h-7 w-7 fill-current md:h-8 md:w-8'
@@ -735,7 +737,7 @@ function TVDetailClient() {
                     disabled={favoriteBusy}
                     aria-label={favorited ? '取消收藏' : '收藏'}
                     aria-pressed={favorited}
-                    className='tv-focusable flex h-16 w-16 cursor-pointer items-center justify-center rounded-full bg-white/15 text-white outline-none transition-colors hover:bg-white/25 disabled:cursor-default disabled:opacity-50 md:h-20 md:w-20'
+                    className='tv-focusable tv-detail-favorite flex cursor-pointer items-center justify-center rounded-full bg-white/15 text-white outline-none transition-colors hover:bg-white/25 disabled:cursor-default disabled:opacity-50'
                   >
                     {favoriteBusy ? (
                       <Loader2
@@ -770,11 +772,11 @@ function TVDetailClient() {
                   <div className='flex items-baseline gap-4'>
                     <h2
                       id='tv-detail-sources'
-                      className='text-2xl font-bold md:text-3xl'
+                      className='text-xl font-semibold'
                     >
                       播放源
                     </h2>
-                    <span className='text-lg text-white/45'>
+                    <span className='text-sm text-white/55'>
                       {sources.length} 个源
                     </span>
                   </div>
@@ -815,7 +817,8 @@ function TVDetailClient() {
                   </div>
                 </div>
                 <div
-                  className='flex gap-5 overflow-x-auto overscroll-x-contain px-6 py-5 [scrollbar-width:none] sm:px-12 lg:px-[5.5vw] [&::-webkit-scrollbar]:hidden'
+                  className='flex gap-3 overflow-x-auto overscroll-x-contain px-6 py-2 [scrollbar-width:none] sm:px-8 lg:px-[4vw] [&::-webkit-scrollbar]:hidden'
+                  data-tv-detail-group='sources'
                   data-tv-focus-row='horizontal'
                 >
                   {rankedSources.map((item, index) => {
@@ -845,13 +848,13 @@ function TVDetailClient() {
                             : undefined
                         }
                         className={
-                          'tv-focusable w-36 shrink-0 cursor-pointer rounded-2xl border bg-neutral-900 text-left outline-none transition-colors hover:border-white/60 md:w-48 2xl:w-56 ' +
+                          'tv-focusable tv-detail-source-card shrink-0 cursor-pointer rounded-lg border bg-neutral-900 text-left outline-none transition-colors hover:border-white/60 ' +
                           (active
                             ? 'border-white/80 ring-2 ring-white/80'
                             : 'border-white/15')
                         }
                       >
-                        <div className='relative aspect-[2/3] overflow-hidden rounded-t-2xl'>
+                        <div className='tv-detail-source-art relative overflow-hidden rounded-t-lg'>
                           <SourceArtwork
                             poster={
                               item.poster
@@ -872,19 +875,19 @@ function TVDetailClient() {
                               {lines.length}
                             </span>
                           )}
-                          <div className='absolute inset-x-0 bottom-0 p-3 md:p-4'>
+                          <div className='absolute inset-x-0 bottom-0 p-2'>
                             <span className='block text-sm text-white/50'>
                               #{index + 1}
                             </span>
-                            <span className='mt-1 line-clamp-2 text-lg font-bold text-white md:text-xl'>
+                            <span className='mt-1 line-clamp-2 text-sm font-semibold text-white'>
                               {name}
                             </span>
                           </div>
                         </div>
-                        <div className='px-3 py-3 md:px-4'>
+                        <div className='px-2 py-2'>
                           <span
                             className={
-                              'block truncate text-sm md:text-base ' +
+                              'block truncate text-xs ' +
                               (info?.status === 'ok'
                                 ? 'text-emerald-300'
                                 : info?.status === 'fail' ||
@@ -898,7 +901,7 @@ function TVDetailClient() {
                           >
                             {testLabel(info)}
                           </span>
-                          <span className='mt-2 flex items-center gap-1 text-sm text-white/70 md:text-base'>
+                          <span className='mt-2 flex items-center gap-1 text-xs text-white/70'>
                             {bridge ? (
                               <>
                                 {expanded ? (
@@ -928,7 +931,8 @@ function TVDetailClient() {
                 </div>
                 {expandedSource && (
                   <div
-                    className='mx-6 mt-2 rounded-3xl border border-white/10 bg-white/[0.06] p-5 sm:mx-12 md:p-6 lg:mx-[5.5vw]'
+                    data-tv-detail-group='lines'
+                    className='mx-6 mt-2 rounded-xl border border-white/10 bg-white/[0.06] p-3 sm:mx-8 lg:mx-[5.5vw]'
                     role='group'
                     aria-label={
                       (expandedSource.source_name || expandedSource.source) +
@@ -990,7 +994,7 @@ function TVDetailClient() {
                               play(expandedSource, undefined, bridgeLine.name)
                             }
                             className={
-                              'tv-focusable min-h-14 cursor-pointer rounded-xl px-5 py-3 text-lg font-semibold outline-none transition-colors hover:bg-white/20 disabled:cursor-default disabled:opacity-40 md:text-xl ' +
+                              'tv-focusable min-h-10 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors hover:bg-white/20 disabled:cursor-default disabled:opacity-40 ' +
                               (activeLine?.name === bridgeLine.name
                                 ? 'bg-white/20 text-white'
                                 : 'bg-white/10 text-white/75')
@@ -1020,30 +1024,30 @@ function TVDetailClient() {
 
             {episodes.length > 0 && (
               <section
-                className='relative mt-10 px-6 sm:px-12 lg:px-[5.5vw]'
+                className='relative mt-5 px-6 sm:px-8 lg:px-[4vw]'
                 aria-labelledby='tv-detail-episodes'
               >
                 <div className='mb-5 flex flex-wrap items-baseline gap-4'>
                   <h2
                     id='tv-detail-episodes'
-                    className='text-2xl font-bold md:text-3xl'
+                    className='text-xl font-semibold'
                   >
                     选集
                   </h2>
-                  <span className='text-lg text-white/45'>
+                  <span className='text-sm text-white/55'>
                     {playbackSource?.source_name || playbackSource?.source}
                     {playbackSource?.activeLine
                       ? ' · ' + playbackSource.activeLine
                       : ''}
                   </span>
                 </div>
-                <div className='grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8'>
+                <div data-tv-detail-group='episodes' data-tv-focus-grid className='tv-detail-episodes grid'>
                   {episodes.map((ep, index) => (
                     <button
                       key={ep + '-' + index}
                       type='button'
                       onClick={() => play(playbackSource, index)}
-                      className='tv-focusable min-h-16 cursor-pointer rounded-xl bg-white/10 px-4 py-3 text-xl font-semibold text-white outline-none transition-colors hover:bg-white/20'
+                      className='tv-focusable cursor-pointer rounded-lg bg-white/10 px-2 py-2 font-medium text-white outline-none transition-colors hover:bg-white/20'
                     >
                       {episodeTitles[index] || '第 ' + (index + 1) + ' 集'}
                     </button>

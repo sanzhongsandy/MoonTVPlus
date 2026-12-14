@@ -104,19 +104,19 @@ export default function TVLoginPage() {
 
   return (
     <TVLayout showNav={false}>
-      <section className='mx-auto grid min-h-[560px] max-w-[1440px] items-center gap-8 rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 md:grid-cols-[minmax(0,1fr)_320px] lg:gap-12 lg:p-12'>
+      <section className='mx-auto grid min-h-[min(400px,80vh)] max-w-[1440px] items-center gap-8 rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 md:grid-cols-[minmax(0,1fr)_240px] lg:gap-6 lg:p-6'>
         <div className='min-w-0'>
-          <p className='text-lg text-[#a1a1a6]'>手机确认 · 电视登录</p>
-          <h1 className='mt-4 text-4xl font-medium leading-tight lg:text-5xl'>
+          <p className='text-base text-[#a1a1a6]'>手机确认 · 电视登录</p>
+          <h1 className='mt-4 text-base font-medium leading-tight lg:text-base'>
             扫码登录
           </h1>
-          <p className='mt-6 max-w-2xl text-xl leading-8 text-[#a1a1a6] lg:text-2xl lg:leading-10'>
+          <p className='mt-6 max-w-2xl text-base leading-8 text-[#a1a1a6] lg:text-base lg:leading-10'>
             用已登录的手机浏览器扫描二维码，在手机上确认后，电视会自动进入
           </p>
           <p
             aria-live='polite'
             role={error ? 'alert' : 'status'}
-            className={`mt-6 min-h-7 text-xl ${
+            className={`mt-6 min-h-7 text-base ${
               error ? 'text-rose-200' : 'text-[#ededed]'
             }`}
           >
@@ -126,7 +126,7 @@ export default function TVLoginPage() {
             type='button'
             onClick={create}
             disabled={loading}
-            className='tv-focusable mt-6 inline-flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#ededed] px-5 py-3 text-xl font-medium text-[#141415] outline-none hover:bg-white disabled:cursor-not-allowed disabled:opacity-60'
+            className='tv-focusable mt-6 inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#ededed] px-3 py-2 text-base font-medium text-[#141415] outline-none hover:bg-white disabled:cursor-not-allowed disabled:opacity-60'
           >
             <RefreshCw
               className='h-[18px] w-[18px]'
@@ -136,7 +136,7 @@ export default function TVLoginPage() {
             {error ? '重试' : '刷新二维码'}
           </button>
         </div>
-        <div className='w-full max-w-80 justify-self-center rounded-2xl bg-white p-4 text-center text-[#141415]'>
+        <div className='w-full max-w-60 justify-self-center rounded-2xl bg-white p-4 text-center text-[#141415]'>
           {qrImg ? (
             <img
               src={qrImg}
@@ -145,7 +145,7 @@ export default function TVLoginPage() {
               draggable={false}
             />
           ) : (
-            <div className='flex aspect-square items-center justify-center px-4 text-lg text-[#525257]'>
+            <div className='flex aspect-square items-center justify-center px-4 text-base text-[#525257]'>
               {loading ? (
                 <Loader2
                   className='h-[18px] w-[18px] animate-spin motion-reduce:animate-none'
@@ -157,7 +157,7 @@ export default function TVLoginPage() {
               )}
             </div>
           )}
-          <p className='mt-4 text-lg tabular-nums'>
+          <p className='mt-4 text-base tabular-nums'>
             {qr ? `剩余 ${left} 秒` : '手机扫码确认登录'}
           </p>
         </div>

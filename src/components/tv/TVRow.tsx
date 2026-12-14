@@ -88,7 +88,7 @@ export default function TVRow({
     <section data-tv-cinema-category={section.category} data-tv-shelf={section.category || section.title} className='cinema-shelf mt-5 first:mt-0'>
       <div className='mb-2 flex items-end justify-between gap-4'>
         <div>
-          <h2 className='text-xl font-semibold leading-7 text-[#ededed] lg:text-2xl'>
+          <h2 className='text-base font-semibold leading-7 text-[#ededed] lg:text-base'>
             {section.category || section.href ? (
               <Link prefetch={false} href={section.category ? '/tv/category/' + encodeURIComponent(section.category) : section.href!}
                 data-tv-shelf-action='true' data-tv-category-entry='true'
@@ -99,10 +99,10 @@ export default function TVRow({
             ) : section.title}
           </h2>
           {section.subtitle && (
-            <p className='mt-1 text-lg text-[#a1a1a6]'>{section.subtitle}</p>
+            <p className='mt-1 text-base text-[#a1a1a6]'>{section.subtitle}</p>
           )}
         </div>
-        {onCleanHistory && <button type='button' data-tv-shelf-action='true' data-tv-focus-id='shelf-clean-history' aria-disabled={clearingHistory} aria-label='一键清理最近20条播放记录' onClick={event => { if (!clearingHistory) onCleanHistory(event.currentTarget); }} className='tv-focusable flex shrink-0 items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-lg text-white'><Trash2 className='h-5 w-5' aria-hidden='true' />{clearingHistory ? '正在清理…' : '清理记录'}</button>}
+        {onCleanHistory && <button type='button' data-tv-shelf-action='true' data-tv-focus-id='shelf-clean-history' aria-disabled={clearingHistory} aria-label='一键清理最近20条播放记录' onClick={event => { if (!clearingHistory) onCleanHistory(event.currentTarget); }} className='tv-focusable flex shrink-0 items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-base text-white'><Trash2 className='h-5 w-5' aria-hidden='true' />{clearingHistory ? '正在清理…' : '清理记录'}</button>}
       </div>
       <div
         ref={trackRef}
@@ -122,7 +122,7 @@ export default function TVRow({
           />
         ))}
         {section.category && (visibleCount < items.length || nextPage) && (
-          <button type='button' aria-label='加载更多影片' onClick={() => { pendingMoreFocus.current = Math.min(visibleCount, items.length); void showMore(); }} data-tv-more='true' className='tv-focusable min-h-44 w-36 shrink-0 self-center rounded-xl bg-white/10 p-4 text-xl text-white'>
+          <button type='button' aria-label='加载更多影片' onClick={() => { pendingMoreFocus.current = Math.min(visibleCount, items.length); void showMore(); }} data-tv-more='true' className='tv-focusable min-h-44 w-36 shrink-0 self-center rounded-xl bg-white/10 p-4 text-base text-white'>
             {loadingMore ? '加载中…' : '更多影片 →'}
           </button>
         )}

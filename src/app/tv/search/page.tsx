@@ -161,11 +161,11 @@ export default function TVSearchPage() {
   return (
     <TVLayout>
       <div data-tv-focus-scope='active'>
-        <section className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 lg:p-8'>
-          <h1 className='text-4xl font-medium leading-tight lg:text-5xl'>
+        <section className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-3 lg:p-4'>
+          <h1 className='text-base font-medium leading-tight lg:text-base'>
             搜索
           </h1>
-          <p className='mt-3 text-xl leading-8 text-[#a1a1a6]'>
+          <p className='mt-3 text-base leading-8 text-[#a1a1a6]'>
             搜索片名，选择影片查看详情
           </p>
           <form
@@ -181,11 +181,11 @@ export default function TVSearchPage() {
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder='输入片名'
-              className='tv-focusable h-16 w-full min-w-0 rounded-lg border border-white/[0.08] bg-[#232325] px-5 text-xl text-[#ededed] outline-none placeholder:text-[#8d8d93] focus:border-white/20 sm:w-auto sm:flex-1 lg:text-2xl'
+              className='tv-focusable h-11 w-full min-w-0 rounded-lg border border-white/[0.08] bg-[#232325] px-5 text-base text-[#ededed] outline-none placeholder:text-[#8d8d93] focus:border-white/20 sm:w-auto sm:flex-1 lg:text-base'
             />
             <button
               type='submit'
-              className='tv-focusable tv-focusable-light flex h-16 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#ededed] px-6 text-xl font-medium text-[#171717] outline-none hover:bg-white lg:text-2xl'
+              className='tv-focusable tv-focusable-light flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#ededed] px-6 text-base font-medium text-[#171717] outline-none hover:bg-white lg:text-base'
             >
               <Search
                 className='h-[18px] w-[18px]'
@@ -197,28 +197,28 @@ export default function TVSearchPage() {
           </form>
         </section>
         {(loading || searched || error) && (
-          <section className='mt-8'>
+          <section className='mt-4'>
             <div className='mb-4 flex items-center justify-between gap-4'>
-              <h2 className='break-words text-2xl font-medium lg:text-3xl'>
+              <h2 className='break-words text-base font-medium lg:text-base'>
                 {searched ? `“${searched}” 的搜索结果` : '搜索结果'}
               </h2>
             </div>
             {error ? (
               <div
                 role='alert'
-                className='rounded-2xl border border-red-500/20 bg-[#19191b] p-6 text-xl text-red-300'
+                className='rounded-2xl border border-red-500/20 bg-[#19191b] p-6 text-base text-red-300'
               >
                 {error}
               </div>
             ) : loading ? (
               <div
                 role='status'
-                className='flex min-h-48 flex-col items-center justify-center gap-5 text-xl text-[#a1a1a6]'
+                className='flex min-h-48 flex-col items-center justify-center gap-5 text-base text-[#a1a1a6]'
               >
                 <Search
                   aria-hidden='true'
                   strokeWidth={1.5}
-                  className='h-16 w-16 text-[#8d8d93]'
+                  className='h-11 w-11 text-[#8d8d93]'
                 />
                 <div className='flex items-center gap-3'>
                   <Loader2
@@ -232,12 +232,12 @@ export default function TVSearchPage() {
             ) : displayResults.length === 0 ? (
               <div
                 role='status'
-                className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 text-xl text-[#a1a1a6]'
+                className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 text-base text-[#a1a1a6]'
               >
                 未找到相关结果
               </div>
             ) : (
-              <div data-tv-focus-grid className='grid grid-cols-2 items-start gap-4 md:grid-cols-4 2xl:grid-cols-6'>
+              <div data-tv-focus-grid className='grid grid-cols-3 items-start gap-2 md:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8'>
                 {displayResults.map((item, index) => (
                   <button
                     key={item.key}
@@ -265,10 +265,10 @@ export default function TVSearchPage() {
                       )}
                     </div>
                     <div className='pt-3'>
-                      <div className='line-clamp-1 text-xl font-medium leading-7 text-[#ededed]'>
+                      <div className='line-clamp-1 text-base font-medium leading-7 text-[#ededed]'>
                         {item.title}
                       </div>
-                      <div className='mt-1 line-clamp-1 text-lg text-[#a1a1a6]'>
+                      <div className='mt-1 line-clamp-1 text-base text-[#a1a1a6]'>
                         {item.isAggregate
                           ? `${item.sourceNames.length} 个播放源`
                           : item.sourceName}
@@ -288,14 +288,14 @@ export default function TVSearchPage() {
         {!searched && (
           <>
             {history.length > 0 && (
-              <section className='mt-8'>
-                <h2 className='text-2xl font-medium lg:text-3xl'>搜索历史</h2>
-                <div data-tv-focus-grid className='mt-4 grid grid-cols-2 gap-3 md:grid-cols-4'>
+              <section className='mt-4'>
+                <h2 className='text-base font-medium lg:text-base'>搜索历史</h2>
+                <div data-tv-focus-grid className='mt-4 grid grid-cols-3 gap-2 md:grid-cols-5'>
                   {history.slice(0, 20).map((item) => (
                     <button
                       key={item}
                       onClick={() => runSearch(item)}
-                      className='tv-focusable min-h-16 cursor-pointer break-words rounded-lg border border-white/[0.08] bg-[#19191b] px-4 py-3 text-xl text-[#ededed] outline-none hover:bg-[#232325]'
+                      className='tv-focusable min-h-11 cursor-pointer break-words rounded-lg border border-white/[0.08] bg-[#19191b] px-3 py-2 text-base text-[#ededed] outline-none hover:bg-[#232325]'
                     >
                       {item}
                     </button>
@@ -303,14 +303,14 @@ export default function TVSearchPage() {
                 </div>
               </section>
             )}
-            <section className='mt-8'>
-              <h2 className='text-2xl font-medium lg:text-3xl'>热门搜索</h2>
-              <div data-tv-focus-grid className='mt-4 grid grid-cols-2 gap-3 md:grid-cols-4'>
+            <section className='mt-4'>
+              <h2 className='text-base font-medium lg:text-base'>热门搜索</h2>
+              <div data-tv-focus-grid className='mt-4 grid grid-cols-3 gap-2 md:grid-cols-5'>
                 {hot.map((item) => (
                   <button
                     key={item}
                     onClick={() => runSearch(item)}
-                    className='tv-focusable min-h-16 cursor-pointer break-words rounded-lg border border-white/[0.08] bg-[#19191b] px-4 py-3 text-xl text-[#ededed] outline-none hover:bg-[#232325]'
+                    className='tv-focusable min-h-11 cursor-pointer break-words rounded-lg border border-white/[0.08] bg-[#19191b] px-3 py-2 text-base text-[#ededed] outline-none hover:bg-[#232325]'
                   >
                     {item}
                   </button>

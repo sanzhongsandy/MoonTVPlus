@@ -111,7 +111,7 @@ export default function TVCard({
         {item.isInvalid && (
           <div className='pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 text-[#ededed]'>
             <Ban className='h-12 w-12' strokeWidth={1.5} aria-hidden='true' />
-            <span className='text-xl font-medium'>已失效</span>
+            <span className='text-base font-medium'>已失效</span>
           </div>
         )}
         {progress !== null && Number.isFinite(progress) && (
@@ -130,7 +130,7 @@ export default function TVCard({
           </div>
         )}
       </div>
-      <h3 className='mt-2 line-clamp-1 text-lg font-medium leading-6 text-[#ededed]'>
+      <h3 className='mt-2 line-clamp-1 text-base font-medium leading-6 text-[#ededed]'>
         {item.title}
       </h3>
       <div className='mt-1 flex min-h-6 items-center justify-between gap-2 text-sm text-[#a1a1a6] lg:text-base'>

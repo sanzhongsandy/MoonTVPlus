@@ -56,7 +56,7 @@ export default function TVLayout({
 
 
   return (
-    <main className={`min-h-screen bg-[#08090c] text-[#ededed] ${showNav ? 'cinema-layout' : 'overflow-x-hidden'}`}>
+    <main className={`samtv-tv-page min-h-screen bg-[#08090c] text-[#ededed] ${showNav ? 'cinema-layout' : 'overflow-x-hidden'}`}>
       {showNav && (
         <header data-tv-side-nav='true'
           className='cinema-nav fixed inset-y-0 left-0 z-40 flex flex-col overflow-y-auto px-2 py-4'>

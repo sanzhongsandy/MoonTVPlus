@@ -296,7 +296,7 @@ export default function TVHomeClient() {
       {loading ? (
         <div
           role='status'
-          className='mt-12 flex items-center justify-center gap-3 text-xl text-[#a1a1a6]'
+          className='mt-12 flex items-center justify-center gap-3 text-base text-[#a1a1a6]'
         >
           <Loader2
             className='h-6 w-6 animate-spin motion-reduce:animate-none'
@@ -308,7 +308,7 @@ export default function TVHomeClient() {
       ) : empty ? (
         <div
           role='status'
-          className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-8 text-xl text-[#a1a1a6]'
+          className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-8 text-base text-[#a1a1a6]'
         >
           暂无首页内容，可以使用搜索选片
         </div>
@@ -326,7 +326,7 @@ export default function TVHomeClient() {
         ))
       )}
       <p className='mt-12 text-sm text-neutral-400'>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-      {historyNotice && <div role='status' className='pointer-events-none fixed bottom-8 left-1/2 z-[80] -translate-x-1/2 rounded-xl border border-white/15 bg-[#202731]/95 px-6 py-3 text-xl font-medium text-white shadow-xl'>{historyNotice}</div>}
+      {historyNotice && <div role='status' className='pointer-events-none fixed bottom-8 left-1/2 z-[80] -translate-x-1/2 rounded-xl border border-white/15 bg-[#202731]/95 px-6 py-3 text-base font-medium text-white shadow-xl'>{historyNotice}</div>}
       {recordMenu && (
         <TVRecordMenu
           key={recordMenu.item.id}

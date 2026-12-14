@@ -63,8 +63,8 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
   const muted = mode === 'tv' ? 'text-white/[0.65]' : 'text-gray-500 dark:text-white/[0.65]';
   return (
     <Layout>
-      <div className='mb-5 flex flex-wrap items-center justify-between gap-4'>
-        <h1 className='min-w-0 flex-1 break-words text-3xl font-semibold'>{id === '0' ? '夸克' : '夸克 / ' + title}</h1>
+      <div className={mode === 'tv' ? 'samtv-tv-library mb-3 flex flex-wrap items-center justify-between gap-2' : 'mb-5 flex flex-wrap items-center justify-between gap-4'}>
+        <h1 className={'min-w-0 flex-1 break-words font-semibold '+(mode === 'tv' ? 'text-xl' : 'text-3xl')}>{id === '0' ? '夸克' : '夸克 / ' + title}</h1>
         <div className='flex shrink-0 items-center gap-2'>
           <button type='button' className={'tv-focusable flex items-center gap-2 rounded-lg px-4 py-3 text-lg '+surface}
             onClick={toggleView} aria-pressed={isList} aria-label={isList ? '切换到网格布局' : '切换到列表布局'}>
@@ -78,13 +78,13 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
         </div>
       </div>
       {error && <p role='alert' className='p-4 text-xl text-rose-500'>{error}</p>}
-      <div data-tv-focus-grid='true' className={isList ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-4 lg:grid-cols-3'}>
+      <div data-tv-focus-grid='true' className={isList ? 'grid grid-cols-1 gap-2' : mode === 'tv' ? 'grid grid-cols-2 gap-2 lg:grid-cols-4' : 'grid grid-cols-2 gap-4 lg:grid-cols-3'}>
         {items.map(item => {
           const date = quarkEntryTimeLabel(item);
           const size = quarkEntrySizeLabel(item);
           return (
             <button type='button' key={item.id} onClick={() => openItem(item)}
-              className={'tv-focusable flex min-w-0 items-center gap-4 rounded-xl text-left '+surface+' '+(isList ? 'min-h-16 px-4 py-3 text-lg lg:text-xl' : 'min-h-28 p-4 text-xl')}>
+              className={'tv-focusable flex min-w-0 items-center gap-4 rounded-xl text-left '+surface+' '+(mode === 'tv' ? (isList ? 'min-h-11 px-2 py-2 text-base' : 'min-h-16 p-2 text-base') : (isList ? 'min-h-16 px-4 py-3 text-lg lg:text-xl' : 'min-h-28 p-4 text-xl'))}>
               {item.folder
                 ? <Folder className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0 text-amber-400'}/>
                 : <Film className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0'}/>}

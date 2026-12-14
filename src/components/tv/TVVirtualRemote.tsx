@@ -261,7 +261,11 @@ function focusElement(element: HTMLElement, alignShelf = false) {
 
   // Scroll exactly once for each key press. The banner is ordinary page content,
   // never a reserved area; the shelf title should stay visible whenever it fits.
-  const cinema = Boolean(element.closest('[data-tv-content="true"]'));
+  const cinema = Boolean(element.closest('[data-tv-content="true"], [data-tv-detail-page]'));
+  if (element.closest('[data-tv-detail-group="hero"]')) {
+    window.scrollTo(0, 0);
+    return;
+  }
   element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: cinema ? 'auto' : 'smooth' });
   window.requestAnimationFrame(() => {
     if (document.activeElement !== element || !element.isConnected) return;
@@ -421,6 +425,41 @@ function moveSpatialFocus(
     }
   }
 
+  // Detail pages have a fixed vertical hierarchy. Never let a distant horizontal
+  // coordinate prevent returning to the hero from the source or episode rows.
+  const detail = active.closest<HTMLElement>('[data-tv-detail-page]');
+  if (detail && (direction === 'up' || direction === 'down')) {
+    const groups = Array.from(detail.querySelectorAll<HTMLElement>('[data-tv-detail-group]'))
+      .map(group => ({ group, controls: elements.filter(el => group.contains(el) && el.dataset.tvFocusExplicit !== 'true') }))
+      .filter(entry => entry.controls.length);
+    const index = groups.findIndex(entry => entry.group.contains(active));
+    if (index >= 0) {
+      const current = groups[index];
+      const rect = active.getBoundingClientRect();
+      const directionSign = direction === 'down' ? 1 : -1;
+      const adjacent = current.controls.filter(el => directionSign * (el.getBoundingClientRect().top - rect.top) > 12);
+      const nearest = (controls: HTMLElement[], edge: 'top' | 'bottom') => {
+        if (!controls.length) return undefined;
+        const row = edge === 'top' ? Math.min(...controls.map(el => el.getBoundingClientRect().top)) : Math.max(...controls.map(el => el.getBoundingClientRect().top));
+        const cx = rect.left + rect.width / 2;
+        return controls.filter(el => Math.abs(el.getBoundingClientRect().top - row) < 12)
+          .sort((a,b) => Math.abs(a.getBoundingClientRect().left + a.getBoundingClientRect().width / 2 - cx) - Math.abs(b.getBoundingClientRect().left + b.getBoundingClientRect().width / 2 - cx))[0];
+      };
+      const target = nearest(adjacent, direction === 'down' ? 'top' : 'bottom');
+      if (target) { focusElement(target); return; }
+      const next = groups[index + directionSign];
+      if (next) {
+        const first = next.group.dataset.tvDetailGroup === 'hero'
+          ? next.controls.find(el => el.id === 'tv-detail-play') || next.controls[0]
+          : nearest(next.controls, direction === 'down' ? 'top' : 'bottom');
+        if (first) focusElement(first);
+        return;
+      }
+      if (direction === 'up') window.scrollTo(0, 0);
+      return;
+    }
+  }
+
   // TV navigation is deterministic: the rail never expands, and only Left
   // from the content's left edge can enter it. Modal/player scopes remain local.
   const sideRail = document.querySelector<HTMLElement>('[data-tv-side-nav="true"]');
@@ -486,6 +525,7 @@ function moveSpatialFocus(
   }
 
   if (direction === 'left' || direction === 'right') {
+    if (detail && moveGridFocus(active, direction, elements)) return;
     if (moveHorizontalRowFocus(active, direction)) return;
   }
 

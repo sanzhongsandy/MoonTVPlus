@@ -22,10 +22,10 @@ export default function TVBrowsePage({ title, sections }: { title: string; secti
   }, [key]);
   return (
     <TVLayout>
-      <p className='mb-3 text-xl font-semibold text-neutral-300'>{title}</p>
-      {loading ? <div role='status' className='mt-10 flex items-center justify-center gap-3 text-xl text-neutral-400'><Loader2 className='h-6 w-6 animate-spin' />加载影视推荐…</div>
+      <p className='mb-3 text-base font-semibold text-neutral-300'>{title}</p>
+      {loading ? <div role='status' className='mt-10 flex items-center justify-center gap-3 text-base text-neutral-400'><Loader2 className='h-6 w-6 animate-spin' />加载影视推荐…</div>
       : rows.length ? rows.map(section => <TVRow key={section.category} section={section} />)
-      : <p role='status' className='mt-8 rounded-xl bg-white/5 p-6 text-xl'>暂无影视推荐，请稍后重试。</p>}
+      : <p role='status' className='mt-8 rounded-xl bg-white/5 p-6 text-base'>暂无影视推荐，请稍后重试。</p>}
       <p className='mt-12 text-sm text-neutral-400'>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </TVLayout>
   );

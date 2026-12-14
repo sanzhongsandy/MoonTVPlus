@@ -138,7 +138,7 @@ export default function TVSettingsPage() {
       <TVLayout>
         <section
           role='status'
-          className='flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 text-xl text-[#a1a1a6]'
+          className='flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 text-base text-[#a1a1a6]'
         >
           <Loader2
             className='h-[18px] w-[18px] animate-spin motion-reduce:animate-none'
@@ -153,32 +153,32 @@ export default function TVSettingsPage() {
 
   return (
     <TVLayout>
-      <div className='samtv-tv-settings space-y-6'>
+      <div className='samtv-tv-settings space-y-3'>
       <h1 className='samtv-tv-settings-title'>设置</h1>
       <section className='samtv-tv-settings-card'>
         <div className='flex flex-wrap items-center justify-between gap-3'>
-          <h2 className='text-2xl font-semibold lg:text-3xl'>账户</h2>
-          <span className='text-lg text-[#a1a1a6]'>已登录</span>
+          <h2 className='text-base font-semibold lg:text-base'>账户</h2>
+          <span className='text-base text-[#a1a1a6]'>已登录</span>
         </div>
-        <div className='mt-6'>
+        <div className='mt-3'>
           <div className='min-w-0'>
             <div className='flex items-center gap-4'>
               <div
                 aria-hidden='true'
-                className='flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#232325] text-4xl font-medium'
+                className='flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#232325] text-base font-medium'
               >
                 {avatarText}
               </div>
-              <p className='min-w-0 break-all text-3xl font-medium leading-tight lg:text-4xl'>{username}</p>
+              <p className='min-w-0 break-all text-base font-medium leading-tight lg:text-base'>{username}</p>
             </div>
-            <dl className='mt-6 flex flex-wrap gap-x-12 gap-y-4'>
+            <dl className='mt-3 flex flex-wrap gap-x-12 gap-y-4'>
               <div>
-                <dt className='text-lg text-[#a1a1a6]'>账号角色</dt>
-                <dd className='mt-1 text-xl'>{roleText}</dd>
+                <dt className='text-base text-[#a1a1a6]'>账号角色</dt>
+                <dd className='mt-1 text-base'>{roleText}</dd>
               </div>
               <div>
-                <dt className='text-lg text-[#a1a1a6]'>登录时间</dt>
-                <dd className='mt-1 text-xl tabular-nums'>
+                <dt className='text-base text-[#a1a1a6]'>登录时间</dt>
+                <dd className='mt-1 text-base tabular-nums'>
                   {formatDateTime(authInfo.timestamp)}
                 </dd>
               </div>
@@ -189,7 +189,7 @@ export default function TVSettingsPage() {
       </section>
 
       {privateLibraryEnabled&&<section className='samtv-tv-settings-card'>
-        <h2 className='mb-5 text-2xl font-semibold lg:text-3xl'>播放设置</h2>
+        <h2 className='mb-5 text-base font-semibold lg:text-base'>播放设置</h2>
         <button type='button' className='tv-focusable samtv-tv-settings-row w-full' aria-pressed={autoNext}
           data-tv-focus-id='settings:quark-auto-next' onClick={() => {
             const next = !autoNext;
@@ -205,13 +205,13 @@ export default function TVSettingsPage() {
       <section className='samtv-tv-settings-card'>
         <div className='flex flex-col gap-6 md:flex-row md:items-center md:justify-between'>
           <div className='min-w-0 flex-1'>
-            <h2 className='text-2xl font-medium lg:text-3xl'>手机扫码遥控</h2>
-            <p className='mt-3 text-lg leading-7 text-[#a1a1a6] lg:text-xl'>
+            <h2 className='text-base font-medium lg:text-base'>手机扫码遥控</h2>
+            <p className='mt-3 text-base leading-7 text-[#a1a1a6] lg:text-base'>
               手机与电视连接同一 Wi-Fi，扫码或打开遥控地址
             </p>
             {localRemoteUrl ? (
-              <div className='mt-6'>
-                <p className='flex items-center gap-2 text-lg text-[#a1a1a6]'>
+              <div className='mt-3'>
+                <p className='flex items-center gap-2 text-base text-[#a1a1a6]'>
                   <Wifi
                     className='h-[18px] w-[18px]'
                     strokeWidth={1.5}
@@ -219,14 +219,14 @@ export default function TVSettingsPage() {
                   />
                   局域网遥控地址
                 </p>
-                <p className='mt-2 break-all font-mono text-lg leading-7'>
+                <p className='mt-2 break-all font-mono text-base leading-7'>
                   {localRemoteUrl}
                 </p>
               </div>
             ) : (
               <p
                 role='status'
-                className='mt-6 text-lg leading-7 text-[#a1a1a6]'
+                className='mt-3 text-base leading-7 text-[#a1a1a6]'
               >
                 当前设备未提供局域网遥控地址
               </p>
@@ -237,7 +237,7 @@ export default function TVSettingsPage() {
               tabIndex={0}
               role='img'
               aria-label='局域网遥控地址二维码，手机扫码打开遥控器'
-              className='tv-focusable tv-focusable-light w-full max-w-64 shrink-0 self-start rounded-2xl bg-white p-4 text-[#141415] outline-none md:self-center'
+              className='tv-focusable tv-focusable-light w-full max-w-48 shrink-0 self-start rounded-2xl bg-white p-4 text-[#141415] outline-none md:self-center'
             >
               <img
                 src={`/api/auth/qr/image?data=${encodeURIComponent(
@@ -254,7 +254,7 @@ export default function TVSettingsPage() {
       </section>
       <section aria-label='退出登录' className='samtv-tv-settings-card space-y-4'>
             {error && (
-              <p role='alert' className='text-lg text-rose-200'>
+              <p role='alert' className='text-base text-rose-200'>
                 {error}
               </p>
             )}
