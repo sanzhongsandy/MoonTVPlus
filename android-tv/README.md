@@ -12,7 +12,13 @@ determines actual HLS/codec/hardware decoding support; test on the target TV.
 HTTP mixed media is intentionally blocked.
 
 ## Build
-Use JDK 17, Android SDK 35, Gradle 8.9:
+Use JDK 17, Android SDK 35 and Build Tools 35.0.0. The CI build uses the SDK directly (no Gradle or Maven downloads). Run locally with ANDROID_HOME set:
+```
+cd android-tv
+bash build-sdk-only.sh
+```
+
+The original Gradle build remains available for Android Studio (Gradle 8.9):
 ```bash
 cd android-tv
 gradle :app:assembleDebug
