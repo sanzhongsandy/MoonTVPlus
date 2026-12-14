@@ -101,7 +101,7 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
     if (runtimeConfig?.CUSTOM_CATEGORIES?.length > 0) {
       items.push({
         icon: Star,
-        label: '自定义',
+        label: '爱好',
         href: '/douban?type=custom',
       });
     }

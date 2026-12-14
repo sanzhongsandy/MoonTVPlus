@@ -1008,14 +1008,10 @@ html[data-loading-style='grid'] .mtv-err-box {
 }
 
 /* 加载遮罩用 fixed 铺满整个视口，桌面端要把左侧固定侧边栏的宽度让出来，
-   否则内容会按「含侧边栏的整屏」居中，看起来偏左。左偏移跟随侧边栏展开/收起：
-   Sidebar 收起时会在 <html> 上写 data-sidebar-collapsed。移动端无侧边栏，不偏移。 */
+   否则内容会按「含侧边栏的整屏」居中，看起来偏左。与固定网页导航宽度一致；移动端不偏移。 */
 @media (min-width: 768px) {
   .mtv-load-overlay {
-    left: 16rem; /* 侧边栏展开 = w-64 */
-  }
-  html[data-sidebar-collapsed] .mtv-load-overlay {
-    left: 4rem; /* 侧边栏收起 = w-16 */
+    left: var(--samtv-web-rail-width, 7.5rem);
   }
 }
 
@@ -1438,3 +1434,17 @@ html.fourutv-ten-foot .cinema-nav .cinema-nav-settings { min-height: clamp(48px,
 .samtv-tv-settings-title { font-size: clamp(29px,3vw,54px); font-weight: 700; margin-bottom: 24px; }
 .samtv-tv-settings-row { display: flex; align-items: center; gap: 16px; min-height: 68px; border: 1px solid rgba(255,255,255,.09); background: #262c36; color: #f4f6f8; border-radius: 14px; padding: 14px 20px; text-align: left; font-size: clamp(18px,1.5vw,26px); }
 .samtv-tv-settings-row:focus, .samtv-tv-settings-row.tv-focused { background: #405d75; outline: 3px solid white !important; outline-offset: 2px; }
+
+/* Fixed compact web/iPad navigation; independent of cinema/TV navigation. */
+:root { --samtv-web-rail-width: 7.5rem; }
+.samtv-web-rail, .samtv-web-rail-offset { width: var(--samtv-web-rail-width); }
+.samtv-web-rail { height: 100vh; height: 100dvh; }
+.samtv-web-rail .samtv-web-rail-brand { width: 100%; min-width: 0; height: 76px; gap: 5px; justify-content: center; }
+.samtv-web-rail .samtv-web-rail-brand img { width: 28px; height: 28px; }
+.samtv-web-rail .samtv-web-rail-link, .samtv-web-rail .samtv-settings-trigger-rail { min-height: 52px; padding: 8px 10px; gap: 9px; font-size: 19px; line-height: 1.25; }
+.samtv-web-rail .samtv-web-rail-link svg, .samtv-web-rail .samtv-settings-trigger-rail svg { width: 24px; height: 24px; }
+.samtv-web-rail .samtv-sidebar-settings { padding: 10px 8px max(12px, env(safe-area-inset-bottom)); border-color: rgba(128,128,128,.18); }
+.samtv-web-rail .samtv-settings-trigger-rail { color: #374151; }
+.dark .samtv-web-rail .samtv-settings-trigger-rail { color: #d3dae2; }
+.samtv-web-rail .samtv-settings-trigger-rail:hover, .samtv-web-rail .samtv-settings-trigger-rail[aria-expanded='true'] { background: rgba(128,128,128,.14); }
+.samtv-web-rail .samtv-web-rail-link:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
