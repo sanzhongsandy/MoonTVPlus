@@ -107,7 +107,7 @@ export default function TVLoginPage() {
       <section className='mx-auto grid min-h-[min(400px,80vh)] max-w-[1440px] items-center gap-8 rounded-2xl border border-white/[0.08] bg-[#19191b] p-6 md:grid-cols-[minmax(0,1fr)_240px] lg:gap-6 lg:p-6'>
         <div className='min-w-0'>
           <p className='text-base text-[#a1a1a6]'>手机确认 · 电视登录</p>
-          <h1 className='mt-4 text-base font-medium leading-tight lg:text-base'>
+          <h1 className='mt-3 text-2xl font-semibold leading-tight'>
             扫码登录
           </h1>
           <p className='mt-6 max-w-2xl text-base leading-8 text-[#a1a1a6] lg:text-base lg:leading-10'>

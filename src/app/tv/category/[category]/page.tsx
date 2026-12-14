@@ -34,8 +34,8 @@ export default function CategoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[category]);
   return <TVLayout showNav={false}>
-    <header className='mb-8 flex items-center gap-8'><h1 className='text-3xl font-bold'>{spec?.title || '未知分类'}</h1></header>
-    <div data-tv-focus-grid='true' className='grid grid-cols-3 gap-4 md:grid-cols-5 xl:grid-cols-6'>{items.map(item=><div key={item.id} className='flex justify-center'><TVCard item={item} focusId={category+':'+item.id}/></div>)}</div>
-    {spec && next !== null && <button className='tv-focusable mt-8 rounded-xl bg-white/10 px-8 py-4 text-2xl' aria-disabled={busy} onClick={()=>{if(!busy) void load(next,generation.current)}}>{busy?'加载中…':error?'加载失败，重试':'加载更多'}</button>}
+    <header className='mb-4 flex items-center gap-4'><h1 className='text-xl font-semibold'>{spec?.title || '未知分类'}</h1></header>
+    <div data-tv-focus-grid='true' className='samtv-tv-category-grid grid grid-cols-3 gap-2 md:grid-cols-6 xl:grid-cols-8'>{items.map(item=><div key={item.id} className='flex justify-center'><TVCard item={item} focusId={category+':'+item.id}/></div>)}</div>
+    {spec && next !== null && <button className='tv-focusable mt-4 rounded-lg bg-white/10 px-4 py-2 text-base' aria-disabled={busy} onClick={()=>{if(!busy) void load(next,generation.current)}}>{busy?'加载中…':error?'加载失败，重试':'加载更多'}</button>}
   </TVLayout>;
 }

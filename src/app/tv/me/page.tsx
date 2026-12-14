@@ -157,7 +157,7 @@ export default function TVSettingsPage() {
       <h1 className='samtv-tv-settings-title'>设置</h1>
       <section className='samtv-tv-settings-card'>
         <div className='flex flex-wrap items-center justify-between gap-3'>
-          <h2 className='text-base font-semibold lg:text-base'>账户</h2>
+          <h2 className='text-lg font-semibold'>账户</h2>
           <span className='text-base text-[#a1a1a6]'>已登录</span>
         </div>
         <div className='mt-3'>
@@ -189,7 +189,7 @@ export default function TVSettingsPage() {
       </section>
 
       {privateLibraryEnabled&&<section className='samtv-tv-settings-card'>
-        <h2 className='mb-5 text-base font-semibold lg:text-base'>播放设置</h2>
+        <h2 className='mb-3 text-lg font-semibold'>播放设置</h2>
         <button type='button' className='tv-focusable samtv-tv-settings-row w-full' aria-pressed={autoNext}
           data-tv-focus-id='settings:quark-auto-next' onClick={() => {
             const next = !autoNext;
@@ -205,7 +205,7 @@ export default function TVSettingsPage() {
       <section className='samtv-tv-settings-card'>
         <div className='flex flex-col gap-6 md:flex-row md:items-center md:justify-between'>
           <div className='min-w-0 flex-1'>
-            <h2 className='text-base font-medium lg:text-base'>手机扫码遥控</h2>
+            <h2 className='text-lg font-semibold'>手机扫码遥控</h2>
             <p className='mt-3 text-base leading-7 text-[#a1a1a6] lg:text-base'>
               手机与电视连接同一 Wi-Fi，扫码或打开遥控地址
             </p>

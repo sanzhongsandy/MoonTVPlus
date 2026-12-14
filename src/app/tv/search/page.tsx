@@ -162,7 +162,7 @@ export default function TVSearchPage() {
     <TVLayout>
       <div data-tv-focus-scope='active'>
         <section className='rounded-2xl border border-white/[0.08] bg-[#19191b] p-3 lg:p-4'>
-          <h1 className='text-base font-medium leading-tight lg:text-base'>
+          <h1 className='text-2xl font-semibold leading-tight'>
             搜索
           </h1>
           <p className='mt-3 text-base leading-8 text-[#a1a1a6]'>
@@ -199,7 +199,7 @@ export default function TVSearchPage() {
         {(loading || searched || error) && (
           <section className='mt-4'>
             <div className='mb-4 flex items-center justify-between gap-4'>
-              <h2 className='break-words text-base font-medium lg:text-base'>
+              <h2 className='break-words text-lg font-semibold'>
                 {searched ? `“${searched}” 的搜索结果` : '搜索结果'}
               </h2>
             </div>
@@ -289,7 +289,7 @@ export default function TVSearchPage() {
           <>
             {history.length > 0 && (
               <section className='mt-4'>
-                <h2 className='text-base font-medium lg:text-base'>搜索历史</h2>
+                <h2 className='text-lg font-semibold'>搜索历史</h2>
                 <div data-tv-focus-grid className='mt-4 grid grid-cols-3 gap-2 md:grid-cols-5'>
                   {history.slice(0, 20).map((item) => (
                     <button
@@ -304,7 +304,7 @@ export default function TVSearchPage() {
               </section>
             )}
             <section className='mt-4'>
-              <h2 className='text-base font-medium lg:text-base'>热门搜索</h2>
+              <h2 className='text-lg font-semibold'>热门搜索</h2>
               <div data-tv-focus-grid className='mt-4 grid grid-cols-3 gap-2 md:grid-cols-5'>
                 {hot.map((item) => (
                   <button

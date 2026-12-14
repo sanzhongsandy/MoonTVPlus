@@ -88,7 +88,7 @@ export default function TVRow({
     <section data-tv-cinema-category={section.category} data-tv-shelf={section.category || section.title} className='cinema-shelf mt-5 first:mt-0'>
       <div className='mb-2 flex items-end justify-between gap-4'>
         <div>
-          <h2 className='text-base font-semibold leading-7 text-[#ededed] lg:text-base'>
+          <h2 className='text-lg font-semibold leading-6 text-[#ededed]'>
             {section.category || section.href ? (
               <Link prefetch={false} href={section.category ? '/tv/category/' + encodeURIComponent(section.category) : section.href!}
                 data-tv-shelf-action='true' data-tv-category-entry='true'

@@ -1646,3 +1646,6 @@ html.fourutv-ten-foot .samtv-tv-library .tv-focusable { font-size: 15px; }
   .samtv-tv-detail .tv-detail-episodes { grid-template-columns: repeat(auto-fill,minmax(95px,1fr)); }
   .samtv-tv-detail-hero { min-height: 66vh; }
 }
+
+html.fourutv-ten-foot .samtv-tv-category-grid .cinema-card { width: 100%; max-width: 180px; }
+html.fourutv-ten-foot .samtv-tv-category-grid > div { min-width: 0; }

@@ -517,6 +517,8 @@ function moveSpatialFocus(
     }
   }
 
+  if (!sideRail && !modal && !detail && moveGridFocus(active, direction, elements)) return;
+
   if (
     (direction === 'left' || direction === 'right') &&
     isTopNavigationElement(active)
