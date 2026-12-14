@@ -18,7 +18,7 @@ permissions:
 jobs:
   deploy:
     # One-time authorized release; all other deployments remain manual.
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy PR 21 unified loading and error feedback once (2026-12-14)'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy TV autoplay readiness and private library navigation once (2026-12-14)'
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Pages
 

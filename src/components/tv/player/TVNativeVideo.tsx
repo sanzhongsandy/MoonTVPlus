@@ -87,6 +87,7 @@ export default function TVNativeVideo({
   const [loading, setLoading] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [pausedByUser, setPausedByUser] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const userPauseRef = useRef(false);
   const lastCommandRef = useRef(command);
   const [error, setError] = useState('');
@@ -132,6 +133,10 @@ export default function TVNativeVideo({
     let triedHlsFallback = false;
     let engine: 'native' | 'hlsjs' | 'flv' = 'native';
     let startupTimer: number | null = null;
+    let autoplayTimer: number | null = null;
+    let playPending = false;
+    let autoplayAttempts = 0;
+    let hasPlayed = false;
     const type = getSourceType(url, sourceType);
     setLoading(true);
     bufferingStateRef.current = false;
@@ -140,6 +145,8 @@ export default function TVNativeVideo({
     setError('');
     userPauseRef.current = false;
     setPausedByUser(false);
+    setAutoplayBlocked(false);
+    videoEl.autoplay = true;
 
     const cleanup = () => {
       if (videoEl.hls) {
@@ -154,10 +161,33 @@ export default function TVNativeVideo({
       videoEl.load();
     };
 
-    const playSafely = () => {
-      if (userPauseRef.current) return;
-      videoEl.play().catch(() => {
-        // 浏览器阻止自动播放时，等待用户按 OK/点击播放
+    const clearAutoplayTimer = () => {
+      if (autoplayTimer !== null) window.clearTimeout(autoplayTimer);
+      autoplayTimer = null;
+    };
+    const playSafely = (ready = false) => {
+      if (disposed || terminalFailure || switchingEngine || userPauseRef.current ||
+          document.hidden || videoEl.ended || !videoEl.paused || playPending || hasPlayed) return;
+      if (ready && (videoEl.seeking || videoEl.readyState < HTMLMediaElement.HAVE_FUTURE_DATA)) return;
+      if (autoplayAttempts >= 4) return;
+      autoplayAttempts++;
+      playPending = true;
+      let blocked = false;
+      void Promise.resolve(videoEl.play()).catch((err: unknown) => {
+        if (disposed || terminalFailure || userPauseRef.current || hasPlayed) return;
+        blocked = err instanceof Error && err.name === 'NotAllowedError';
+        if (blocked && ready) setAutoplayBlocked(true);
+      }).finally(() => {
+        playPending = false;
+        if (disposed || terminalFailure || switchingEngine || userPauseRef.current || hasPlayed ||
+            !videoEl.paused || document.hidden) return;
+        // A pending play can be aborted by the initial seek or media attachment.
+        // Retry only once data is ready, with a bounded number of attempts.
+        if (autoplayAttempts < 4 && !(blocked && ready) &&
+            !videoEl.seeking && videoEl.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+          clearAutoplayTimer();
+          autoplayTimer = window.setTimeout(() => playSafely(true), 250);
+        }
       });
     };
 
@@ -233,6 +263,7 @@ export default function TVNativeVideo({
       if (disposed || terminalFailure) return;
       terminalFailure = true;
       clearStartupTimer();
+      clearAutoplayTimer();
       clearBuffering();
       setLoading(false);
       setPausedByUser(userPauseRef.current);
@@ -314,6 +345,8 @@ export default function TVNativeVideo({
       void (async () => {
         try {
           triedInitialSeek = false;
+          autoplayAttempts = 0;
+          clearAutoplayTimer();
           cleanup();
           const attached = await attachHlsJs();
           if (disposed || terminalFailure) return;
@@ -398,6 +431,7 @@ export default function TVNativeVideo({
       seekToInitialTime();
       setLoading(false);
       clearBuffering();
+      playSafely(true);
     };
     const onPlay = () => {
       if (terminalFailure || switchingEngine) return;
@@ -409,6 +443,10 @@ export default function TVNativeVideo({
     const onPlaying = () => {
       if (terminalFailure || switchingEngine) return;
       if (userPauseRef.current) { videoEl.pause(); return; }
+      hasPlayed = true;
+      clearAutoplayTimer();
+      setAutoplayBlocked(false);
+      setLoading(false);
       setPausedByUser(false);
       clearBuffering();
       onPlayingChangeRef.current?.(true);
@@ -420,6 +458,8 @@ export default function TVNativeVideo({
       onPlayingChangeRef.current?.(false);
     };
     const onBuffering = () => scheduleBuffering();
+    const onSeeked = () => { clearBuffering(); playSafely(true); };
+    const onVisible = () => { if (!document.hidden) playSafely(true); };
     const onError = () => {
       if (disposed || switchingEngine || terminalFailure || !videoEl.error) return;
       const code = videoEl.error.code;
@@ -441,7 +481,8 @@ export default function TVNativeVideo({
     videoEl.addEventListener('waiting', onBuffering);
     videoEl.addEventListener('stalled', onBuffering);
     videoEl.addEventListener('seeking', onBuffering);
-    videoEl.addEventListener('seeked', clearBuffering);
+    videoEl.addEventListener('seeked', onSeeked);
+    document.addEventListener('visibilitychange', onVisible);
     videoEl.addEventListener('error', onError);
     videoEl.addEventListener('timeupdate', onTimeUpdate);
     void attach();
@@ -449,6 +490,7 @@ export default function TVNativeVideo({
     return () => {
       disposed = true;
       clearStartupTimer();
+      clearAutoplayTimer();
       videoEl.removeEventListener('loadedmetadata', seekToInitialTime);
       videoEl.removeEventListener('loadeddata', onLoaded);
       videoEl.removeEventListener('canplay', onLoaded);
@@ -459,7 +501,8 @@ export default function TVNativeVideo({
       videoEl.removeEventListener('waiting', onBuffering);
       videoEl.removeEventListener('stalled', onBuffering);
       videoEl.removeEventListener('seeking', onBuffering);
-      videoEl.removeEventListener('seeked', clearBuffering);
+      videoEl.removeEventListener('seeked', onSeeked);
+      document.removeEventListener('visibilitychange', onVisible);
       videoEl.removeEventListener('error', onError);
       videoEl.removeEventListener('timeupdate', onTimeUpdate);
       clearBuffering();
@@ -483,12 +526,15 @@ export default function TVNativeVideo({
     const pause = action === 'pause' || (action === 'toggle' && !video.paused);
     if (pause) {
       userPauseRef.current = true;
+      video.autoplay = false;
+      setAutoplayBlocked(false);
       video.pause();
       setPausedByUser(true);
       onPlayingChangeRef.current?.(false);
     } else {
       userPauseRef.current = false;
       setPausedByUser(false);
+      setAutoplayBlocked(false);
       video.play().catch(() => {
         // A rejected resume is not a buffer event. Keep pause UI only if
         // the user has since explicitly paused, and let the existing error UI handle media errors.
@@ -527,6 +573,7 @@ export default function TVNativeVideo({
         ref={videoRef}
         className='h-full w-full bg-black object-contain'
         controls={false}
+        autoPlay
         playsInline
         preload={adFilterSource==='quark-personal'?'metadata':'auto'}
         onClick={toggle}
@@ -550,6 +597,9 @@ export default function TVNativeVideo({
         >
           {error}
         </div>
+      )}
+      {autoplayBlocked && !pausedByUser && !error && !loading && (
+        <div role='status' className='pointer-events-none absolute inset-x-0 bottom-24 text-center text-sm text-white'>浏览器限制了自动播放，请按确认键开始</div>
       )}
       {pausedByUser && !error && (
         <div role='status' aria-label='已暂停' className='pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-black/20 text-white'>

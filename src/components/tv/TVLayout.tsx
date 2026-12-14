@@ -39,8 +39,27 @@ export default function TVLayout({
   const pathname = usePathname();
   const [privateLibraryEnabled, setPrivateLibraryEnabled] = useState(false);
   useEffect(() => {
-    setPrivateLibraryEnabled((window as unknown as { RUNTIME_CONFIG?: { PRIVATE_LIBRARY_ENABLED?: boolean } }).RUNTIME_CONFIG?.PRIVATE_LIBRARY_ENABLED === true);
-  }, [pathname]);
+    if (!showNav) return;
+    let active = true;
+    const runtimeAllowed = (window as unknown as { RUNTIME_CONFIG?: { PRIVATE_LIBRARY_ENABLED?: boolean } }).RUNTIME_CONFIG?.PRIVATE_LIBRARY_ENABLED === true;
+    setPrivateLibraryEnabled(runtimeAllowed);
+    const check = () => {
+      void fetch('/api/tv/session', { cache: 'no-store', credentials: 'same-origin' })
+        .then(async response => {
+          if (response.status === 401 || response.status === 403) {
+            if (active) setPrivateLibraryEnabled(false);
+            return;
+          }
+          if (!response.ok) return;
+          const session = await response.json();
+          if (active) setPrivateLibraryEnabled(session.privateLibraryEnabled === true);
+        })
+        .catch(() => { /* Keep the last server-rendered permission on network failure. */ });
+    };
+    check();
+    window.addEventListener('4utv:foreground', check);
+    return () => { active = false; window.removeEventListener('4utv:foreground', check); };
+  }, [pathname, showNav]);
   const router = useRouter();
   const navTimer = useRef<number | null>(null);
   const cancelNav = () => {
@@ -85,14 +104,20 @@ export default function TVLayout({
                     prefetch={false}
                     onFocus={(event) => {
                       cancelNav();
-                      if (active || isSettings || !document.documentElement.classList.contains('fourutv-ten-foot')) return;
+                      if (active || isSettings || item.href === '/tv/private/quark' || !document.documentElement.classList.contains('fourutv-ten-foot')) return;
                       const target = event.currentTarget;
                       navTimer.current = window.setTimeout(() => {
                         if (document.activeElement === target) router.replace(item.href, { scroll: false });
                       }, 350);
                     }}
                     onBlur={cancelNav}
-                    onClick={cancelNav}
+                    onClick={(event) => {
+                      cancelNav();
+                      if (item.href === '/tv/private/quark' && !active) {
+                        event.preventDefault();
+                        window.location.assign(item.href);
+                      }
+                    }}
                     aria-current={active ? 'page' : undefined}
                     aria-label={item.label}
                     data-tv-focus-id={'nav:' + item.href}

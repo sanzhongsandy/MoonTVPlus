@@ -31,6 +31,7 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -43,7 +44,7 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
     }).catch(e => { if (active) setError(e.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [id, page, sort]);
+  }, [id, page, sort, retry]);
 
   const cycleSort = () => router.replace(directoryURL(base, id, title, orders[(orders.findIndex(o => o.value === sort) + 1) % orders.length].value));
   // Start private playback in a fresh document, preserving the verified navigation fix.
@@ -77,7 +78,7 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
           </button>
         </div>
       </div>
-      {error && <p role='alert' className='p-4 text-xl text-rose-500'>{error}</p>}
+      {error && <div role='alert' className='mb-3 rounded-lg bg-white/5 p-3 text-sm'><p className='text-rose-400'>{error}</p><button type='button' className={'tv-focusable mt-2 rounded-lg px-3 py-2 '+surface} onClick={()=>setRetry(n=>n+1)}>重新读取目录</button></div>}
       <div data-tv-focus-grid='true' className={isList ? 'grid grid-cols-1 gap-2' : mode === 'tv' ? 'grid grid-cols-2 gap-2 lg:grid-cols-4' : 'grid grid-cols-2 gap-4 lg:grid-cols-3'}>
         {items.map(item => {
           const date = quarkEntryTimeLabel(item);

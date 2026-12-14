@@ -31,8 +31,11 @@ export async function readQuarkFolder(id:string,page=1,sort:QuarkSort='name'):Pr
   const key=id+':'+sort+':'+page;
   const hit=cache.get(key);
   if(hit&&hit.until>Date.now())return hit.data;
-  const response=await fetch('/api/netdisk/quark/personal?id='+encodeURIComponent(id)+'&page='+page+'&sort='+sort,{cache:'no-store'});
-  const data=await response.json();
+  const response=await fetch('/api/netdisk/quark/personal?id='+encodeURIComponent(id)+'&page='+page+'&sort='+sort,{cache:'no-store',credentials:'same-origin'});
+  if(response.status===401)throw Error('电视登录已过期，请重新登录 4U2X 后重试（HTTP 401）');
+  if(response.status===403)throw Error('仅站长账号可访问夸克，请确认电视登录的账号（HTTP 403）');
+  const data=await response.json().catch(()=>null);
+  if(!data)throw Error('目录服务响应异常（HTTP '+response.status+'），请重试');
   if(!response.ok||!Array.isArray(data.items))throw Error(data.error||'目录读取失败');
   if(cache.size>=80)cache.delete(cache.keys().next().value!);
   cache.set(key,{until:Date.now()+60000,data});return data;
