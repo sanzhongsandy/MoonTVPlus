@@ -294,7 +294,7 @@ export default function TVHomeClient() {
 
   return (
     <TVLayout>
-      <TVPosterHero items={sections.find(row=>row.category==='dbHot')?.items || sections.find(row=>row.category==='today')?.items || sections.find(row=>row.category==='newMovies')?.items || []}/>
+      <TVPosterHero/>
       {catalogueUnavailable && <p role='status' className='mt-4 text-sm text-neutral-400'>影视推荐暂时不可用，请稍后重试。</p>}
       {loading ? (
         <div className='flex min-h-[45vh] items-center justify-center'>

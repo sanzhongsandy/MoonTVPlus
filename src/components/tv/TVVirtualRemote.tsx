@@ -506,14 +506,12 @@ function moveSpatialFocus(
       return;
     }
     if(active.hasAttribute('data-tv-hero-card')){
-      const cards=content.filter(el=>el.hasAttribute('data-tv-hero-card'));
-      const index=cards.indexOf(active);
-      if(direction==='left'&&index===0){
+      if(direction==='left'&&active.dataset.tvHeroFirst==='true'){
         const target=nav.find(el=>el.getAttribute('aria-current')==='page')||nav[0];
         if(target)focusElement(target);
       }else if(direction==='left'||direction==='right'){
-        const target=cards[index+(direction==='right'?1:-1)];
-        if(target)focusElement(target);
+        window.dispatchEvent(new CustomEvent('4u2x:hero-step',{detail:direction==='right'?1:-1}));
+        window.scrollTo(0,0);
       }else if(direction==='down'){
         const firstShelf=document.querySelector<HTMLElement>(shelfSelector);
         const first=firstShelf&&(shelfCards(firstShelf,content)[0]||content.find(el=>firstShelf.contains(el)));

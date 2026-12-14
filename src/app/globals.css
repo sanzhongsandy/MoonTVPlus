@@ -1050,16 +1050,26 @@ html.fourutv-ten-foot .samtv-tv-detail-hero .tv-detail-play { min-height: 48px; 
 html.fourutv-ten-foot .samtv-tv-detail-hero .tv-detail-favorite { width: 48px; height: 48px; }
 .samtv-tv-fallback-error { min-height: 48vh; padding: 18px; }
 .samtv-tv-fallback { position: relative; padding: 0 4vw 24px; }
-.samtv-tv-poster-hero { position: relative; overflow: hidden; border-radius: 14px; margin-bottom: 20px; background: #101318; }
-.samtv-tv-hero-backdrop { position:absolute; inset:0; width:100%;height:100%;object-fit:cover;object-position:center 35%; }
-.samtv-tv-hero-shade { position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.92),rgba(0,0,0,.64) 48%,rgba(0,0,0,.25)); }
-.samtv-tv-hero-copy { position:absolute;z-index:2;left:4%;bottom:10%;width:52%;display:flex;flex-direction:column;gap:8px; }
-.samtv-tv-hero-copy h1 { font-size:clamp(28px,3vw,48px);font-weight:750;line-height:1.15; }
-.samtv-tv-hero-overview { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden; }
-.samtv-tv-hero-play,.samtv-tv-hero-arrow { display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 14px;border-radius:8px;background:rgba(255,255,255,.16);color:#fff; }
-.samtv-tv-hero-posters { position:absolute;z-index:1;right:3%;bottom:12%;width:40%;display:flex;align-items:center;justify-content:flex-end;gap:6px; }
-.samtv-tv-hero-posters img { width:18%;aspect-ratio:2/3;object-fit:cover;border-radius:7px;opacity:.72; }
-.samtv-tv-hero-posters img.is-current { opacity:1;outline:2px solid rgba(255,255,255,.8); }
+
+/* Same landscape banner presentation as the web home, with one remote focus target. */
+.samtv-tv-poster-hero,html.fourutv-ten-foot .samtv-tv-poster-hero {
+  position:relative; height:clamp(280px,58vh,740px); overflow:hidden; border-radius:12px;
+  margin-bottom:22px; background:linear-gradient(120deg,#171f2b,#080b11);
+}
+.samtv-tv-hero-backdrop { position:absolute; inset:0;width:100%;height:100%;object-fit:cover;object-position:center center; }
+.samtv-tv-hero-shade { position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.8),rgba(0,0,0,.45) 50%,transparent),linear-gradient(0deg,rgba(0,0,0,.85),transparent 70%); }
+.samtv-tv-hero-copy { position:absolute;z-index:2;left:4%;bottom:9%;width:62%;max-width:920px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;color:#fff; }
+.samtv-tv-hero-copy h1 { font-size:clamp(30px,3.8vw,68px);font-weight:750;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-shadow:0 2px 6px #0009; }
+.samtv-tv-hero-meta { display:flex;flex-wrap:wrap;align-items:center;gap:9px;font-size:clamp(15px,1.3vw,23px);color:rgba(255,255,255,.92); }
+.samtv-tv-hero-rating { background:#eab308;color:#131313;font-weight:700;padding:4px 8px;border-radius:4px; }
+.samtv-tv-hero-tag { background:rgba(255,255,255,.2);padding:4px 8px;border-radius:4px; }
+.samtv-tv-hero-play { display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 22px;min-height:44px;border-radius:8px;background:rgba(255,255,255,.20);font-size:clamp(18px,1.5vw,25px);font-weight:600;color:#fff; }
+.samtv-tv-hero-play:focus,.samtv-tv-hero-play:focus-visible { background:rgba(255,255,255,.28);outline:2px solid white!important;outline-offset:3px!important; }
+.samtv-tv-hero-overview { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:clamp(15px,1.3vw,23px);line-height:1.45;color:rgba(255,255,255,.85); }
+.samtv-tv-hero-dots { position:absolute;z-index:3;bottom:3%;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:9px;pointer-events:none; }
+.samtv-tv-hero-dots span { width:7px;height:7px;border-radius:9px;background:rgba(255,255,255,.45); }
+.samtv-tv-hero-dots span.is-current { width:30px;background:#fff; }
+@media(max-height:650px){.samtv-tv-hero-copy{gap:7px;bottom:10%}.samtv-tv-hero-overview{-webkit-line-clamp:2}.samtv-tv-hero-play{min-height:36px;padding:6px 15px}}
 .samtv-quark-list { width:100%; }
 .samtv-quark-list .samtv-quark-list-item { width:auto;max-width:100%;background:transparent;gap:10px;border-radius:7px;padding:6px 10px; }
 .samtv-quark-list .samtv-quark-list-item > span { flex:0 1 auto; }
@@ -1092,19 +1102,8 @@ html.fourutv-ten-foot .samtv-tv-page .cinema-nav .cinema-nav-tile { gap:8px;padd
 .samtv-tv-library .samtv-quark-cache-note { font-size:15px;opacity:.8; }
 @media(max-width:850px){.samtv-tv-library .samtv-tv-quark-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.samtv-tv-page.cinema-layout,html.fourutv-ten-foot .samtv-tv-page.cinema-layout{--cinema-rail-width:116px;}.samtv-tv-page .cinema-nav .cinema-nav-item{font-size:18px;}}
 
-/* TV interaction: actual focusable poster cards, never desktop carousel arrows. */
+/* TV routes do not show the web navigation progress bar. */
 html.fourutv-ten-foot #nprogress { display:none!important; }
-.samtv-tv-hero-posters {
-  width:44%; right:2%; bottom:10%; justify-content:flex-start;
-  overflow-x:auto; overflow-y:hidden; padding:7px; gap:9px;
-  scrollbar-width:none; scroll-behavior:auto;
-}
-.samtv-tv-hero-posters::-webkit-scrollbar { display:none; }
-.samtv-tv-hero-card { flex:0 0 calc((100% - 36px)/5); min-width:0; aspect-ratio:2/3; border-radius:7px; padding:0; border:0; background:#1b2029; opacity:.72; }
-.samtv-tv-hero-posters .samtv-tv-hero-card img { width:100%;height:100%;display:block;object-fit:cover;border-radius:7px;opacity:1; }
-.samtv-tv-hero-card.is-current { opacity:1; box-shadow:0 0 0 1px rgba(255,255,255,.55); }
-.samtv-tv-hero-card:focus,.samtv-tv-hero-card:focus-visible { opacity:1;outline:3px solid white!important;outline-offset:2px!important; }
-.samtv-tv-hero-hint { display:flex;align-items:center;gap:8px;color:#fff;font-size:clamp(15px,1.15vw,20px); }
 .samtv-quark-opening { position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;background:rgba(5,8,14,.87);color:white;text-align:center;padding:24px;animation:samtv-quark-open-in 120ms ease-out; }
 .samtv-quark-opening strong { font-size:clamp(21px,2vw,32px); }
 .samtv-quark-opening span { max-width:80%;overflow-wrap:anywhere;font-size:clamp(15px,1.3vw,23px);color:rgba(255,255,255,.8); }
