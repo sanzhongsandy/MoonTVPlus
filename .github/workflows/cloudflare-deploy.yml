@@ -23,7 +23,7 @@ permissions:
 jobs:
   deploy:
     # One-time authorized release; all other deployments remain manual.
-    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Deploy encrypted Cloudflare secrets and staged Quark key migration once (2026-12-14)'
+    if: github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Migrate Quark authorization to independent storage key once (2026-12-14)'
     runs-on: ubuntu-latest
     name: Deploy to Cloudflare Pages
 
@@ -227,7 +227,7 @@ jobs:
           UPSTASH_TOKEN: ${{ secrets.UPSTASH_TOKEN }}
           UPSTASH_URL: ${{ secrets.UPSTASH_URL }}
           QUARK_TV_STORAGE_KEY: ${{ secrets.QUARK_TV_STORAGE_KEY }}
-          MIGRATE_QUARK_KEY: ${{ inputs.migrate_quark_key && 'true' || 'false' }}
+          MIGRATE_QUARK_KEY: ${{ (inputs.migrate_quark_key || (github.event_name == 'push' && github.event.head_commit.message == 'Migrate Quark authorization to independent storage key once (2026-12-14)')) && 'true' || 'false' }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
           set -euo pipefail
