@@ -68,9 +68,11 @@ export default function TVSettingsPage() {
   const [error, setError] = useState('');
   const [localRemoteUrl, setLocalRemoteUrl] = useState('');
   const [autoNext, setAutoNext] = useState(true);
+  const [privateLibraryEnabled, setPrivateLibraryEnabled] = useState(false);
   useEffect(() => {
     const auth = getAuthInfoFromBrowserCookie();
     setAuthInfo(auth);
+    setPrivateLibraryEnabled((window as unknown as { RUNTIME_CONFIG?: { PRIVATE_LIBRARY_ENABLED?: boolean } }).RUNTIME_CONFIG?.PRIVATE_LIBRARY_ENABLED === true);
     setAutoNext(loadTVQuarkAutoNext());
     setReady(true);
   }, []);
@@ -186,7 +188,7 @@ export default function TVSettingsPage() {
         </div>
       </section>
 
-      <section className='samtv-tv-settings-card'>
+      {privateLibraryEnabled&&<section className='samtv-tv-settings-card'>
         <h2 className='mb-5 text-2xl font-semibold lg:text-3xl'>播放设置</h2>
         <button type='button' className='tv-focusable samtv-tv-settings-row w-full' aria-pressed={autoNext}
           data-tv-focus-id='settings:quark-auto-next' onClick={() => {
@@ -198,7 +200,7 @@ export default function TVSettingsPage() {
           <span className='flex-1'>夸克视频自动连播</span>
           <span className='flex items-center gap-2 text-[#d3e4ed]'>{autoNext && <Check className='h-6 w-6' />}{autoNext ? '开启' : '关闭'}</span>
         </button>
-      </section>
+      </section>}
 
       <section className='samtv-tv-settings-card'>
         <div className='flex flex-col gap-6 md:flex-row md:items-center md:justify-between'>

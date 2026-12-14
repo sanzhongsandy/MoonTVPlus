@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 
 import TVVirtualRemote from './TVVirtualRemote';
 
@@ -37,6 +37,10 @@ export default function TVLayout({
   fullBleed?: boolean;
 }) {
   const pathname = usePathname();
+  const [privateLibraryEnabled, setPrivateLibraryEnabled] = useState(false);
+  useEffect(() => {
+    setPrivateLibraryEnabled((window as unknown as { RUNTIME_CONFIG?: { PRIVATE_LIBRARY_ENABLED?: boolean } }).RUNTIME_CONFIG?.PRIVATE_LIBRARY_ENABLED === true);
+  }, [pathname]);
   const router = useRouter();
   const navTimer = useRef<number | null>(null);
   const cancelNav = () => {
@@ -62,7 +66,7 @@ export default function TVLayout({
           >
             <div className='cinema-nav-brand mb-4 text-left text-2xl font-black tracking-tighter text-cyan-300' aria-label='4UTV'>4U<span className='text-sm'>TV</span></div>
             <div className='cinema-nav-items flex min-h-0 flex-1 flex-col'>
-              {navItems.map((item) => {
+              {navItems.filter(item => item.href !== '/tv/private/quark' || privateLibraryEnabled).map((item) => {
                 const active =
                   item.href === '/tv'
                     ? pathname === '/tv'

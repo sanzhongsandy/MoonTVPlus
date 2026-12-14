@@ -1,2 +1,2 @@
-import { redirect } from 'next/navigation';
-export default function PrivateLibraryPage(){redirect('/tv/private');}
+import QuarkLibrary from '@/components/QuarkLibrary';
+export default function Page(){return <QuarkLibrary mode='web'/>;}

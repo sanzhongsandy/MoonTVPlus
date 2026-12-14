@@ -1,7 +1,7 @@
 'use client';
 
 import { Loader2, RefreshCw } from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import TVLayout from '@/components/tv/TVLayout';
@@ -9,7 +9,6 @@ import TVLayout from '@/components/tv/TVLayout';
 type QrState = { token: string; qrUrl: string; expiresAt: number; ttl: number };
 
 export default function TVLoginPage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = searchParams.get('redirect') || '/tv';
   const [qr, setQr] = useState<QrState | null>(null);
@@ -84,7 +83,8 @@ export default function TVLoginPage() {
         if (data.status === 'confirmed') {
           setStatus('登录成功，正在进入电视端');
           window.clearInterval(timer);
-          router.replace(redirect);
+          const destination = new URL(redirect, window.location.origin);
+          window.location.replace(destination.origin === window.location.origin && (destination.pathname === '/tv' || destination.pathname.startsWith('/tv/')) ? destination.href : '/tv');
         }
         if (data.status === 'expired') setStatus('二维码已过期，请刷新');
         if (data.status === 'cancelled') setStatus('已取消，请刷新二维码');
@@ -96,7 +96,7 @@ export default function TVLoginPage() {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [qr, redirect, router]);
+  }, [qr, redirect]);
 
   const qrImg = qr
     ? `/api/auth/qr/image?data=${encodeURIComponent(qr.qrUrl)}`

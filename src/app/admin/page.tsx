@@ -152,8 +152,8 @@ const buttonStyles = {
 };
 
 const RETIRED_PERMISSIONS = new Set(['xiaoya','ai_ask','live','web_live','music','books','netdisk_search','magnet_search','magnet_save_private_library','netdisk_transfer','netdisk_temp_play','emby']);
-const ACTIVE_FEATURE_PERMISSION_OPTIONS = FEATURE_PERMISSION_OPTIONS.filter(option => !RETIRED_PERMISSIONS.has(option.key));
-const DEFAULT_GROUP_PERMISSIONS = ALL_FEATURE_PERMISSION_KEYS.filter(key => !RETIRED_PERMISSIONS.has(key));
+const ACTIVE_FEATURE_PERMISSION_OPTIONS = FEATURE_PERMISSION_OPTIONS.filter(option => option.key !== 'private_library' && !RETIRED_PERMISSIONS.has(option.key));
+const DEFAULT_GROUP_PERMISSIONS = ALL_FEATURE_PERMISSION_KEYS.filter(key => key !== 'private_library' && !RETIRED_PERMISSIONS.has(key));
 
 /** 用户及用户组共用同一份可用视频源列表。 */
 const getPermissionSourceOptions = (config: AdminConfig | null) =>
@@ -8681,6 +8681,7 @@ function AdminPageClient() {
     },
     {
       key: 'quarkTVConfig',
+      ownerOnly: true,
       title: '夸克',
       icon: <Cloud size={20} className={navIconClass} />,
       render: () => <QuarkTVStatusPanel />,
