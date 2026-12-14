@@ -1000,7 +1000,7 @@ html.fourutv-ten-foot .samtv-tv-page .tv-focusable:not(.cinema-nav-item).tv-focu
 .samtv-tv-settings-title { font-size: clamp(22px,2.1vw,34px); margin-bottom: 12px; }
 .samtv-tv-settings-card { padding: clamp(12px,1.5vw,22px); border-radius: 12px; }
 .samtv-tv-settings-row { min-height: 44px; padding: 8px 12px; font-size: clamp(15px,1.2vw,19px); }
-html.fourutv-ten-foot .samtv-tv-library .tv-focusable { font-size: 15px; }
+/* Quark typography is defined once below. */
 @media (max-width: 700px) {
   .samtv-tv-detail .tv-detail-episodes { grid-template-columns: repeat(auto-fill,minmax(95px,1fr)); }
   .samtv-tv-detail-hero { min-height: 66vh; }
@@ -1064,3 +1064,30 @@ html.fourutv-ten-foot .samtv-tv-detail-hero .tv-detail-favorite { width: 48px; h
 .samtv-quark-list .samtv-quark-list-item { width:auto;max-width:100%;background:transparent;gap:10px;border-radius:7px;padding:6px 10px; }
 .samtv-quark-list .samtv-quark-list-item > span { flex:0 1 auto; }
 .samtv-quark-list .samtv-quark-list-item:focus,.samtv-quark-list .samtv-quark-list-item:focus-visible { background:rgba(127,149,165,.13); }
+
+/* Stable, larger ten-foot icons; apply to TV markup before client hydration. */
+.samtv-tv-page.cinema-layout { --cinema-rail-width: clamp(130px,8.5vw,166px); }
+html.fourutv-ten-foot .samtv-tv-page.cinema-layout { --cinema-rail-width: clamp(130px,8.5vw,166px); }
+.samtv-tv-page .cinema-nav .cinema-nav-item { font-size:clamp(20px,1.45vw,26px); }
+.samtv-tv-page .cinema-nav .cinema-nav-icon,
+html.fourutv-ten-foot .samtv-tv-page .cinema-nav .cinema-nav-icon { width:clamp(26px,2.1vw,36px);height:clamp(26px,2.1vw,36px);transform:none!important;transition:none!important; }
+.samtv-tv-page .cinema-nav .cinema-nav-brand img,
+html.fourutv-ten-foot .samtv-tv-page .cinema-nav .cinema-nav-brand img { width:44px;height:44px; }
+.samtv-tv-page .cinema-nav .samtv-rail-wordmark,
+html.fourutv-ten-foot .samtv-tv-page .cinema-nav .samtv-rail-wordmark { font-size:24px; }
+.samtv-tv-page .cinema-nav .cinema-nav-tile,
+html.fourutv-ten-foot .samtv-tv-page .cinema-nav .cinema-nav-tile { gap:8px;padding:7px;transform:none!important; }
+.samtv-tv-page .cinema-nav .cinema-nav-label { transform:none!important;transition:none!important; }
+.samtv-tv-library h1 { font-size:clamp(24px,2vw,34px);line-height:1.2; }
+.samtv-tv-library .samtv-quark-heading button { font-size:clamp(17px,1.25vw,23px);padding:9px 13px; }
+.samtv-tv-library .samtv-quark-heading button svg { width:24px;height:24px; }
+.samtv-tv-library .samtv-quark-filename { font-size:clamp(21px,1.6vw,29px);font-weight:500;line-height:1.35; }
+.samtv-tv-library .samtv-quark-meta { font-size:clamp(16px,1.12vw,20px);font-weight:400;line-height:1.4; }
+.samtv-tv-library .samtv-quark-list { gap:4px; }
+.samtv-tv-library .samtv-quark-list .samtv-quark-list-item { min-height:46px;padding:8px 12px;gap:12px; }
+.samtv-tv-library [data-tv-quark-entry] > svg { width:32px;height:32px; }
+.samtv-tv-library .samtv-tv-quark-grid { grid-template-columns:repeat(3,minmax(0,1fr));gap:12px; }
+.samtv-tv-library .samtv-tv-quark-card { min-height:100px;padding:14px;gap:14px;background:rgba(255,255,255,.065);border:1px solid rgba(255,255,255,.09); }
+.samtv-tv-library .samtv-tv-quark-card:focus { background:rgba(93,143,177,.20); }
+.samtv-tv-library .samtv-quark-cache-note { font-size:15px;opacity:.8; }
+@media(max-width:850px){.samtv-tv-library .samtv-tv-quark-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.samtv-tv-page.cinema-layout,html.fourutv-ten-foot .samtv-tv-page.cinema-layout{--cinema-rail-width:116px;}.samtv-tv-page .cinema-nav .cinema-nav-item{font-size:18px;}}

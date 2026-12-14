@@ -1,13 +1,12 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { rememberTVRoute, restoreTVRoute } from '@/lib/tv-navigation';
+import { rememberTVRoute } from '@/lib/tv-navigation';
 
 /** Runs in the site's own origin so existing authentication and media work.
  * The packaged app starts here; a warm relaunch never reloads the document. */
 export default function TVAppLifecycle() {
-  const router = useRouter();
   const pathname = usePathname();
   const query = useSearchParams().toString();
   const booted = useRef(false);
@@ -19,13 +18,15 @@ export default function TVAppLifecycle() {
     const params = new URLSearchParams(query);
     if (!booted.current && params.get('webos') === '1' && params.get('resume') === '1') {
       booted.current = true;
-      const saved = restoreTVRoute();
-      router.replace(saved);
-      return;
+      // Cold launches stay on the page already loaded by the host. Remove
+      // bootstrap flags without a second navigation or loading flash.
+      const url=new URL(window.location.href);
+      url.searchParams.delete('resume');url.searchParams.delete('webos');
+      window.history.replaceState(null,'',url.pathname+url.search+url.hash);
     }
     booted.current = true;
     rememberTVRoute(window.location.href);
-  }, [pathname, query, router]);
+  }, [pathname, query]);
 
   useEffect(() => {
     let wasPlaying = false;

@@ -85,6 +85,9 @@ export function navigateTVBack(router: TVRouter) {
     } else target = HOME;
   }
   saveTrail();
-  if (target.startsWith('/tv/private/quark')) window.location.replace(target);
+  if (target.startsWith('/tv/private/quark')&&window.location.pathname==='/tv/private/quark') {
+    window.history.replaceState(null,'',target);
+    rememberTVRoute(target);
+  } else if(target.startsWith('/tv/private/quark')) window.location.replace(target);
   else router.replace(target);
 }

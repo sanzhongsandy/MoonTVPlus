@@ -60,10 +60,11 @@ function legacy():TVState{
 }
 async function current(){const stored=await readTVState();return {stored,state:stored?.state||legacy()};}
 export async function quarkTVStatus(){
-  const {state}=await current();
+  const {stored,state}=await current();
+  const directoryCacheScope=createHash('sha256').update(JSON.stringify([process.env.USERNAME||'',state.clientId,state.deviceId,state.directoryCacheScope||(stored?'rev-'+stored.rev:state.accessToken||'')])).digest('hex');
   const configured=Boolean(state.clientId&&state.signKey&&state.deviceId);
   const compatibilityAvailable=!state.clientId&&!state.signKey;
-  return {enabled:state.enabled,configured:configured&&Boolean(state.accessToken||state.refreshToken),clientConfigured:configured,compatibilityAvailable,profile:configured?(isCompatibilityProfile(state)?'compatibility':'custom'):compatibilityAvailable?'compatibility':'custom',authorized:Boolean(state.accessToken||state.refreshToken),pending:Boolean(state.queryToken&&(state.pendingUntil||0)>Date.now()),allowHttpBroker:false,lastBrokerProtocol:state.lastBrokerProtocol||null,storageAvailable:hasTVStorage(),storageKind:tvStorageKind(),deviceId:state.deviceId||'',missing:[] as string[]};
+  return {enabled:state.enabled,configured:configured&&Boolean(state.accessToken||state.refreshToken),clientConfigured:configured,compatibilityAvailable,profile:configured?(isCompatibilityProfile(state)?'compatibility':'custom'):compatibilityAvailable?'compatibility':'custom',authorized:Boolean(state.accessToken||state.refreshToken),pending:Boolean(state.queryToken&&(state.pendingUntil||0)>Date.now()),allowHttpBroker:false,lastBrokerProtocol:state.lastBrokerProtocol||null,storageAvailable:hasTVStorage(),storageKind:tvStorageKind(),directoryCacheScope,deviceId:state.deviceId||'',missing:[] as string[]};
 }
 function validInput(s:unknown,max:number):s is string{return typeof s==='string'&&s.trim().length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);}
 export async function configureTV(clientId:unknown,signKey:unknown){
@@ -196,7 +197,7 @@ export async function finishTVAuthorization(){
       try{await signedRequest(next,'/user',{method:'user_info'});}
       catch(error){throw recoveryFailure('USER',error);}
     }
-    await writeTVState(locked,{...next,enabled:true});
+    await writeTVState(locked,{...next,enabled:true,directoryCacheScope:randomUUID()});
     return {pending:false};
   }catch(e){try{await writeTVState(locked,{...locked.state,refreshLockUntil:undefined,queryToken:undefined,pendingUntil:undefined});}catch{}throw e;}
 }
@@ -215,7 +216,7 @@ async function refresh(old:Snapshot):Promise<TVState>{
   if(!old.state.refreshToken)throw Error('TV_AUTH_REJECTED');
   if((old.state.refreshLockUntil||0)>Date.now())throw Error('TV_BUSY');
   const locked=await writeTVState(old,{...old.state,refreshLockUntil:Date.now()+45000});
-  try{const state=await exchange(locked.state,old.state.refreshToken,true);await writeTVState(locked,state);return state;}
+  try{const state={...await exchange(locked.state,old.state.refreshToken,true),directoryCacheScope:old.state.directoryCacheScope||'rev-'+old.rev};await writeTVState(locked,state);return state;}
   catch(e){try{await writeTVState(locked,{...locked.state,refreshLockUntil:undefined});}catch{}throw e;}
 }
 async function request(path:'/file'|'/user',query:Record<string,string>){

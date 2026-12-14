@@ -425,6 +425,19 @@ function moveSpatialFocus(
     }
   }
 
+  // A single left-aligned Quark file must be reachable even from a far-right toolbar.
+  const library=document.querySelector<HTMLElement>('[data-tv-quark-directory]');
+  if(library){
+    const entries=elements.filter(el=>library.contains(el)&&el.hasAttribute('data-tv-quark-entry'));
+    const toolbar=elements.filter(el=>library.contains(el)&&el.closest('[data-tv-quark-toolbar]'));
+    const inToolbar=toolbar.includes(active);
+    const inEntry=entries.includes(active);
+    if(direction==='down'&&inToolbar&&entries.length){focusElement(entries[0]);return;}
+    if(direction==='right'&&active.closest('[data-tv-side-nav]')&&(entries.length||toolbar.length)){focusElement(entries[0]||toolbar[0]);return;}
+    if(inEntry&&direction==='up'&&!moveGridFocus(active,direction,entries)&&toolbar.length){focusElement(toolbar[0]);return;}
+    if(inEntry&&direction==='up')return;
+  }
+
   // Detail pages have a fixed vertical hierarchy. Never let a distant horizontal
   // coordinate prevent returning to the hero from the source or episode rows.
   const detail = active.closest<HTMLElement>('[data-tv-detail-page]');

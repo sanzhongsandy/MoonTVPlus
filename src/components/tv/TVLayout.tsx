@@ -11,8 +11,8 @@ import {
   Settings,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { ReactNode, useEffect, useState } from 'react';
 
 import TVVirtualRemote from './TVVirtualRemote';
 
@@ -60,13 +60,7 @@ export default function TVLayout({
     window.addEventListener('4utv:foreground', check);
     return () => { active = false; window.removeEventListener('4utv:foreground', check); };
   }, [pathname, showNav]);
-  const router = useRouter();
-  const navTimer = useRef<number | null>(null);
-  const cancelNav = () => {
-    if (navTimer.current !== null) window.clearTimeout(navTimer.current);
-    navTimer.current = null;
-  };
-  useEffect(() => () => { if (navTimer.current !== null) window.clearTimeout(navTimer.current); }, []);
+
   useEffect(() => {
     if (!showNav) return;
     document.documentElement.classList.add('cinema-tv');
@@ -102,17 +96,7 @@ export default function TVLayout({
                     key={item.href}
                     href={item.href}
                     prefetch={false}
-                    onFocus={(event) => {
-                      cancelNav();
-                      if (active || isSettings || pathname.startsWith('/tv/private') || item.href === '/tv/private/quark' || !document.documentElement.classList.contains('fourutv-ten-foot')) return;
-                      const target = event.currentTarget;
-                      navTimer.current = window.setTimeout(() => {
-                        if (document.activeElement === target) router.replace(item.href, { scroll: false });
-                      }, 350);
-                    }}
-                    onBlur={cancelNav}
                     onClick={(event) => {
-                      cancelNav();
                       if (item.href === '/tv/private/quark' && !active) {
                         event.preventDefault();
                         window.location.assign(item.href);

@@ -8,6 +8,7 @@ export type TVState = {
   accessToken?: string; refreshToken?: string; queryToken?: string;
   pendingUntil?: number; expiresAt?: number; refreshLockUntil?: number;
   allowHttpBroker?: boolean; lastBrokerProtocol?: 'https' | 'http';
+  directoryCacheScope?: string;
 };
 export type Snapshot = { rev:number; state:TVState };
 function localDevelopment(){
@@ -48,7 +49,7 @@ function decrypt(blob:string):TVState {
 }
 // Dedicated key, separate from public/admin config and normal user settings.
 const REDIS_KEY='samtv:private:quark-tv-auth:v1';
-function redisClient():Redis|null{
+export function redisClient():Redis|null{
   const url=process.env.UPSTASH_URL,token=process.env.UPSTASH_TOKEN;
   if(!url||!token)return null;
   try{if(new URL(url).protocol!=='https:')return null;}catch{return null;}
