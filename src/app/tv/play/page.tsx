@@ -296,7 +296,7 @@ function TVPlayClient() {
     const root = document.documentElement as PlayerFullscreenElement;
     const update = () => {
       setIsFullscreen(Boolean(playerRootRef.current && playerFullscreenElement() === playerRootRef.current));
-      setFullscreenAvailable(Boolean((root.requestFullscreen && doc.fullscreenEnabled !== false) || (root.webkitRequestFullscreen && doc.webkitFullscreenEnabled !== false)));
+      setFullscreenAvailable((typeof root.requestFullscreen === 'function' && doc.fullscreenEnabled !== false) || (typeof root.webkitRequestFullscreen === 'function' && doc.webkitFullscreenEnabled !== false));
     };
     update();
     document.addEventListener('fullscreenchange', update);
@@ -313,11 +313,11 @@ function TVPlayClient() {
     setFullscreenNotice('');
     try {
       if (playerFullscreenElement() === root) {
-        if (doc.exitFullscreen) await doc.exitFullscreen();
-        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
-      } else if (root.requestFullscreen && doc.fullscreenEnabled !== false) {
+        if (typeof doc.exitFullscreen === 'function') await doc.exitFullscreen();
+        else if (typeof doc.webkitExitFullscreen === 'function') await doc.webkitExitFullscreen();
+      } else if (typeof root.requestFullscreen === 'function' && doc.fullscreenEnabled !== false) {
         await root.requestFullscreen();
-      } else if (root.webkitRequestFullscreen) {
+      } else if (typeof root.webkitRequestFullscreen === 'function' && doc.webkitFullscreenEnabled !== false) {
         await root.webkitRequestFullscreen();
       }
     } catch {
