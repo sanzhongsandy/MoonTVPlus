@@ -6,12 +6,13 @@ import { navigateTVBack, rememberTVRoute } from '@/lib/tv-navigation';
 import TVLayout from '@/components/tv/TVLayout';
 import PageLayout from '@/components/PageLayout';
 import {
-  readQuarkFolder, quarkEntryTimeLabel, quarkEntrySizeLabel,
+  readQuarkFolder, peekQuarkFolder, quarkEntryTimeLabel, quarkEntrySizeLabel,
   type QuarkEntry, type QuarkSort,
 } from '@/lib/quark-tv-library.client';
 
 type LibraryMode = 'web' | 'tv';
 type LibraryView = 'grid' | 'list';
+const folderFocus=new Map<string,string>();
 const orders: Array<{ value: QuarkSort; label: string }> = [
   { value: 'newest', label: '最新更新' },
   { value: 'oldest', label: '最早更新' },
@@ -27,22 +28,23 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
 }) {
   const base = mode === 'tv' ? '/tv/private/quark' : '/private-library';
   const router = useRouter();
-  const [items, setItems] = useState<QuarkEntry[]>([]);
-  const [next, setNext] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<QuarkEntry[]>(()=>peekQuarkFolder(id,1,sort)?.items||[]);
+  const [next, setNext] = useState<number | null>(()=>peekQuarkFolder(id,1,sort)?.nextPage||null);
+  const [loading, setLoading] = useState(()=>!peekQuarkFolder(id,1,sort));
   const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [refreshing,setRefreshing]=useState(false);
   const [cacheNotice,setCacheNotice]=useState('');
-  const [updatedAt,setUpdatedAt]=useState<number|undefined>();
+  const [updatedAt,setUpdatedAt]=useState<number|undefined>(()=>peekQuarkFolder(id,1,sort)?.updatedAt);
   const firstRef=useRef<HTMLButtonElement>(null);
   const aliveRef=useRef(true);
   const initialFocus=useRef(false);
+  const focusKey=id+':'+sort;
   useEffect(()=>{aliveRef.current=true;return()=>{aliveRef.current=false;};},[]);
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    setLoading(!peekQuarkFolder(id,page,sort));
     setError('');
     readQuarkFolder(id, page, sort).then(data => {
       if (active) {
@@ -60,10 +62,15 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
     initialFocus.current=true;
     const frame=window.requestAnimationFrame(()=>{
       const active=document.activeElement;
-      if(!active||active===document.body||!active.isConnected||active.matches('[data-tv-quark-entry]'))firstRef.current?.focus({preventScroll:true});
+      if(!active||active===document.body||!active.isConnected){
+        const last=folderFocus.get(focusKey);
+        const target=Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tv-quark-entry]')).find(el=>el.dataset.tvFocusId===last)||firstRef.current;
+        target?.focus({preventScroll:true});
+        target?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});
+      }
     });
     return()=>window.cancelAnimationFrame(frame);
-  },[mode,loading,items.length]);
+  },[mode,loading,items.length,focusKey]);
   const refreshFolder=async()=>{
     if(loading||refreshing)return;
     setRefreshing(true);setError('');setCacheNotice('');
@@ -122,7 +129,7 @@ function Directory({ id, title, sort, mode, view, toggleView }: {
           const date = quarkEntryTimeLabel(item);
           const size = quarkEntrySizeLabel(item);
           return (
-            <button type='button' key={item.id} ref={index===0?firstRef:undefined} data-tv-quark-entry='true' data-tv-focus-id={'quark:'+item.id} onClick={() => openItem(item)}
+            <button type='button' key={item.id} ref={index===0?firstRef:undefined} data-tv-quark-entry='true' data-tv-focus-id={'quark:'+item.id} onFocus={()=>{if(mode==='tv'){folderFocus.set(focusKey,'quark:'+item.id);if(folderFocus.size>100){const oldest=folderFocus.keys().next().value;if(oldest!==undefined)folderFocus.delete(oldest);}}}} onClick={() => openItem(item)}
               className={'tv-focusable flex min-w-0 items-center gap-4 rounded-xl text-left '+(isList ? 'samtv-quark-list-item ' : surface+' ') +(mode === 'tv' ? (isList ? 'min-h-12 px-2 py-2' : 'samtv-tv-quark-card p-3') : (isList ? 'min-h-16 px-4 py-3 text-lg lg:text-xl' : 'min-h-28 p-4 text-xl'))}>
               {item.folder
                 ? <Folder className={(isList?'h-7 w-7':'h-9 w-9')+' shrink-0 text-amber-400'}/>

@@ -1,4 +1,5 @@
 // Metadata only, never cache signed playback URLs or credentials.
+import { getAuthInfoFromBrowserCookie } from '@/lib/auth';
 export type QuarkSort='name'|'newest'|'oldest';
 export type QuarkEntry={id:string;name:string;folder:boolean;size:number;createdAt?:number;updatedAt?:number};
 export type QuarkFolderPage={items:QuarkEntry[];subtitles?:QuarkEntry[];nextPage:number|null;mode:string;updatedAt?:number;cachePersisted?:boolean;fromCache?:boolean};
@@ -27,19 +28,32 @@ export function quarkEntrySizeLabel(entry:QuarkEntry):string{
   return (index<=0?String(Math.round(size)):size.toFixed(index>=3?2:1))+' '+units[Math.max(0,index)];
 }
 const cache=new Map<string,{until:number;data:QuarkFolderPage}>();
+function cachePrefix(id:string){
+  if(typeof window==='undefined')return null;
+  try{const user=getAuthInfoFromBrowserCookie()?.username;return user?encodeURIComponent(user)+':'+id+':':null;}catch{return null;}
+}
+export function peekQuarkFolder(id:string,page=1,sort:QuarkSort='name'){
+  const prefix=cachePrefix(id);if(!prefix)return undefined;
+  const hit=cache.get(prefix+sort+':'+page);
+  return hit&&hit.until>Date.now()?hit.data:undefined;
+}
 export async function readQuarkFolder(id:string,page=1,sort:QuarkSort='name',refresh=false):Promise<QuarkFolderPage>{
-  const key=id+':'+sort+':'+page;
-  const hit=cache.get(key);
-  if(!refresh&&hit&&hit.until>Date.now())return hit.data;
+  const prefix=cachePrefix(id);
+  const key=prefix?prefix+sort+':'+page:null;
+  const hit=peekQuarkFolder(id,page,sort);
+  if(!refresh&&hit)return hit;
   const response=await fetch('/api/netdisk/quark/personal?id='+encodeURIComponent(id)+'&page='+page+'&sort='+sort+(refresh?'&action=refresh':''),{method:refresh?'POST':'GET',cache:'no-store',credentials:'same-origin'});
-  if(response.status===401)throw Error('电视登录已过期，请重新登录 4U2X 后重试（HTTP 401）');
-  if(response.status===403)throw Error('仅站长账号可访问夸克，请确认电视登录的账号（HTTP 403）');
+  if(response.status===401){cache.clear();throw Error('电视登录已过期，请重新登录 4U2X 后重试（HTTP 401）');}
+  if(response.status===403){cache.clear();throw Error('仅站长账号可访问夸克，请确认电视登录的账号（HTTP 403）');}
   const data=await response.json().catch(()=>null);
   if(!data)throw Error('目录服务响应异常（HTTP '+response.status+'），请重试');
   if(!response.ok||!Array.isArray(data.items))throw Error(data.error||'目录读取失败');
-  if(refresh)for(const k of Array.from(cache.keys()))if(k.startsWith(id+':'))cache.delete(k);
-  if(cache.size>=80)cache.delete(cache.keys().next().value!);
-  cache.set(key,{until:Date.now()+60000,data});return data;
+  if(key&&prefix&&cachePrefix(id)===prefix){
+    if(refresh)for(const k of Array.from(cache.keys()))if(k.startsWith(prefix))cache.delete(k);
+    if(cache.size>=80)cache.delete(cache.keys().next().value!);
+    cache.set(key,{until:Date.now()+60000,data});
+  }
+  return data;
 }
 export async function quarkFolderMedia(id:string){
   const files:QuarkEntry[]=[],subtitles:QuarkEntry[]=[];

@@ -1,3 +1,4 @@
+import TVSessionProvider from '@/components/tv/TVSessionProvider';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { Metadata, Viewport } from 'next';
@@ -339,12 +340,14 @@ export default async function RootLayout({
             announcementDisplayMode={announcementDisplayMode}
             tmdbApiKey={tmdbApiKey}
           >
+              <TVSessionProvider initial={userFeatureAccess.private_library}>
               <DownloadProvider>
                 {children}
                 <GlobalErrorIndicator />
                 <DownloadBubble />
                 <DownloadPanel />
               </DownloadProvider>
+              </TVSessionProvider>
           </SiteProvider>
         </ThemeProvider>
       </body>

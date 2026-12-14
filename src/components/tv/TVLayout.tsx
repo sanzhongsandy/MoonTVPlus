@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect } from 'react';
+import { useTVPrivateLibraryEnabled } from './TVSessionProvider';
 
 import TVVirtualRemote from './TVVirtualRemote';
 
@@ -37,30 +38,7 @@ export default function TVLayout({
   fullBleed?: boolean;
 }) {
   const pathname = usePathname();
-  const [privateLibraryEnabled, setPrivateLibraryEnabled] = useState(false);
-  useEffect(() => {
-    if (!showNav) return;
-    let active = true;
-    const runtimeAllowed = (window as unknown as { RUNTIME_CONFIG?: { PRIVATE_LIBRARY_ENABLED?: boolean } }).RUNTIME_CONFIG?.PRIVATE_LIBRARY_ENABLED === true;
-    setPrivateLibraryEnabled(runtimeAllowed);
-    const check = () => {
-      void fetch('/api/tv/session', { cache: 'no-store', credentials: 'same-origin' })
-        .then(async response => {
-          if (response.status === 401 || response.status === 403) {
-            if (active) setPrivateLibraryEnabled(false);
-            return;
-          }
-          if (!response.ok) return;
-          const session = await response.json();
-          if (active) setPrivateLibraryEnabled(session.privateLibraryEnabled === true);
-        })
-        .catch(() => { /* Keep the last server-rendered permission on network failure. */ });
-    };
-    check();
-    window.addEventListener('4utv:foreground', check);
-    return () => { active = false; window.removeEventListener('4utv:foreground', check); };
-  }, [pathname, showNav]);
-
+  const privateLibraryEnabled=useTVPrivateLibraryEnabled();
   useEffect(() => {
     if (!showNav) return;
     document.documentElement.classList.add('cinema-tv');
