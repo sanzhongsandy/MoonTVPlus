@@ -103,12 +103,14 @@ export default function TVLayout({
                         : 'text-[#a1a1a6]'
                     }`}
                   >
-                    <Icon
-                      className='cinema-nav-icon shrink-0'
-                      strokeWidth={1.5}
-                      aria-hidden='true'
-                    />
-                    <span className='cinema-nav-label'>{item.label}</span>
+                    <span className='cinema-nav-tile'>
+                      <Icon
+                        className='cinema-nav-icon shrink-0'
+                        strokeWidth={1.5}
+                        aria-hidden='true'
+                      />
+                      <span className='cinema-nav-label'>{item.label}</span>
+                    </span>
                   </Link>
                 );
               })}
