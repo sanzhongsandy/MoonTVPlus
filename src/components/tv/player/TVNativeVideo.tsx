@@ -63,7 +63,7 @@ export default function TVNativeVideo({
   onTime?: (current: number, duration: number) => void;
   onEnded?: () => void;
   subtitleUrl?: string;
-  onError?: (message?: string) => void;
+  onError?: (message?: string, startupFailure?: boolean) => void;
   onPlayingChange?: (playing: boolean) => void;
   onBufferingChange?: (buffering: boolean) => void;
   adFilterEnabled?: boolean;
@@ -238,7 +238,7 @@ export default function TVNativeVideo({
       // Stop any pending media loads after reporting the terminal failure.
       cleanup();
       onPlayingChangeRef.current?.(false);
-      onPlaybackErrorRef.current?.(message);
+      onPlaybackErrorRef.current?.(message, !startupComplete);
     }
 
     function armStartupTimer() {

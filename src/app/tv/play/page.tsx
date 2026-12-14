@@ -279,6 +279,7 @@ function TVPlayClient() {
   const [selectedSubtitle,setSelectedSubtitle]=useState<number|null>(null);
   const [toggleCommand, setToggleCommand] = useState(0);
   const [retryNonce, setRetryNonce] = useState(0);
+  const quarkStartupRetryRef = useRef<{ used: boolean; timer: number | null }>({ used: false, timer: null });
   const [startTime, setStartTime] = useState(0);
   const [digitBuffer, setDigitBuffer] = useState('');
   const [episodePage, setEpisodePage] = useState(0);
@@ -385,6 +386,15 @@ function TVPlayClient() {
   const stype = searchParams.get('stype');
   const searchQuery = searchParams.get('q');
   const playbackParams = searchParams.toString();
+  // One fresh URL retry per video/quality selection. Never carry a timer into another title.
+  useEffect(() => {
+    quarkStartupRetryRef.current.used = false;
+    return () => {
+      const retry = quarkStartupRetryRef.current;
+      if (retry.timer !== null) window.clearTimeout(retry.timer);
+      retry.timer = null;
+    };
+  }, [playbackParams, preferredQuality]);
   const [backdrop, setBackdrop] = useState<string>();
   useEffect(() => {
     let alive = true;
@@ -1212,12 +1222,28 @@ function TVPlayClient() {
           subtitleUrl={subtitleUrl}
           command={toggleCommand}
           startTime={startTime}
-          onError={(message) => {
+          onError={(message, startupFailure) => {
             if (detail.source === 'quark-personal' && playback?.alternatives?.length) {
               const [next, ...remaining] = playback.alternatives;
               setPlayback(current => current?.url === playback.url ? { ...next, alternatives: remaining } : current);
               setError('');
               setPlaybackError(false);
+              return;
+            }
+            const retry = quarkStartupRetryRef.current;
+            if (detail.source === 'quark-personal' && startupFailure &&
+                !retry.used && !/HTTP\s+4\d\d|授权|权限|拒绝|限流/i.test(message || '')) {
+              retry.used = true;
+              // Unmount the failed media engine before requesting a fresh set of provider URLs.
+              setPlayback(null);
+              setError('');
+              setPlaybackError(false);
+              setShowEpisodes(false);
+              setResolving(true);
+              retry.timer = window.setTimeout(() => {
+                retry.timer = null;
+                setRetryNonce(value => value + 1);
+              }, 900);
               return;
             }
             setError(detail.source === 'quark-personal' ? '夸克直链及可用转码线路均无法播放。'+(playback?.label?playback.label+' · ':'')+(message||'')+'。未启用 Cloudflare 视频中转。' : message || '');
@@ -1268,6 +1294,10 @@ function TVPlayClient() {
                 onClick={() => {
                   setPlaybackError(false);
                   setError('');
+                  const retry = quarkStartupRetryRef.current;
+                  if (retry.timer !== null) window.clearTimeout(retry.timer);
+                  retry.timer = null;
+                  retry.used = false;
                   setStartTime(timeRef.current.current);
                   setRetryNonce((v) => v + 1);
                 }}
