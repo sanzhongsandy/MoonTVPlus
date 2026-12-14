@@ -32,6 +32,7 @@ import { getAuthInfoFromBrowserCookie } from '@/lib/auth';
 import {
   deleteFavorite,
   deletePlayRecord,
+  deletePlayRecords,
   generateStorageKey,
   isFavorited,
   saveFavorite,
@@ -86,6 +87,7 @@ export interface VideoCardProps {
   douban_id?: number;
   tmdb_id?: number;
   onDelete?: () => void;
+  playRecordKeys?: string[];
   rate?: string;
   type?: string;
   isBangumi?: boolean;
@@ -138,6 +140,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       douban_id,
       tmdb_id,
       onDelete,
+      playRecordKeys,
       rate,
       type = '',
       isBangumi = false,
@@ -381,13 +384,14 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
         e.stopPropagation();
         if (from !== 'playrecord' || !actualSource || !actualId) return;
         try {
-          await deletePlayRecord(actualSource, actualId);
+          if (playRecordKeys?.length) await deletePlayRecords(playRecordKeys);
+          else await deletePlayRecord(actualSource, actualId);
           onDelete?.();
         } catch (err) {
           throw new Error('删除播放记录失败');
         }
       },
-      [from, actualSource, actualId, onDelete]
+      [from, actualSource, actualId, onDelete, playRecordKeys]
     );
 
     const savedLineParam = from === 'playrecord' && actualSource?.startsWith('tvbox:') && line

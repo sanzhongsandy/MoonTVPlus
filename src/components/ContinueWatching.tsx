@@ -21,7 +21,7 @@ interface ContinueWatchingProps {
   className?: string;
 }
 
-type PlayRecordItem = PlayRecord & { key: string };
+import { groupPlayRecords, type GroupedPlayRecord as PlayRecordItem } from '@/lib/play-record-groups';
 
 export default function ContinueWatching({ className }: ContinueWatchingProps) {
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
@@ -35,12 +35,7 @@ export default function ContinueWatching({ className }: ContinueWatchingProps) {
     allRecords: Record<string, PlayRecord>,
     limit?: number
   ) => {
-    const recordsArray = Object.entries(allRecords).map(([key, record]) => ({
-      ...record,
-      key,
-    }));
-
-    const sortedRecords = recordsArray.sort((a, b) => b.save_time - a.save_time);
+    const sortedRecords = groupPlayRecords(allRecords);
     setPlayRecords(limit ? sortedRecords.slice(0, limit) : sortedRecords);
   };
 
@@ -169,6 +164,7 @@ export default function ContinueWatching({ className }: ContinueWatchingProps) {
                       line={record.line}
                       query={record.search_title}
                       from='playrecord'
+                      playRecordKeys={record.recordKeys}
                       onDelete={() =>
                         setPlayRecords((prev) =>
                           prev.filter((item) => item.key !== record.key)

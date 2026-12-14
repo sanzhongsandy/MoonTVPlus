@@ -14,6 +14,9 @@ export interface TVItem {
   totalEpisodes?: number;
   origin?: 'vod' | 'live';
   isInvalid?: boolean;
+  recordKeys?: string[];
+  sourceName?: string;
+  playTime?: number;
 }
 
 export interface TVSection {

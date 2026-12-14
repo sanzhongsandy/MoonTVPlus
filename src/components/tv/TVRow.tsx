@@ -85,7 +85,7 @@ export default function TVRow({
     }
   };
   return (
-    <section data-tv-cinema-category={section.category} data-tv-shelf={section.category || section.title} className='cinema-shelf mt-5 first:mt-0'>
+    <section data-tv-cinema-category={section.category} data-tv-shelf={section.category || section.title} className={`cinema-shelf mt-5 first:mt-0 ${section.title === '继续观看' ? 'cinema-history-shelf' : ''}`}>
       <div className='mb-2 flex items-end justify-between gap-4'>
         <div>
           <h2 className='text-lg font-semibold leading-6 text-[#ededed]'>
@@ -102,7 +102,7 @@ export default function TVRow({
             <p className='mt-1 text-base text-[#a1a1a6]'>{section.subtitle}</p>
           )}
         </div>
-        {onCleanHistory && <button type='button' data-tv-shelf-action='true' data-tv-focus-id='shelf-clean-history' aria-disabled={clearingHistory} aria-label='一键清理最近20条播放记录' onClick={event => { if (!clearingHistory) onCleanHistory(event.currentTarget); }} className='tv-focusable flex shrink-0 items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-base text-white'><Trash2 className='h-5 w-5' aria-hidden='true' />{clearingHistory ? '正在清理…' : '清理记录'}</button>}
+        {onCleanHistory && <button type='button' data-tv-shelf-action='true' data-tv-focus-id='shelf-clean-history' aria-disabled={clearingHistory} aria-label='一键清理最近20部影片的播放记录' onClick={event => { if (!clearingHistory) onCleanHistory(event.currentTarget); }} className='tv-focusable flex shrink-0 items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-base text-white'><Trash2 className='h-5 w-5' aria-hidden='true' />{clearingHistory ? '正在清理…' : '清理记录'}</button>}
       </div>
       <div
         ref={trackRef}
@@ -113,6 +113,7 @@ export default function TVRow({
           <TVCard
             key={`${section.title}-${item.id}`}
             item={item}
+            history={section.title === '继续观看'}
             focusId={(section.category || section.title) + ':' + item.id}
             onMenu={onItemMenu}
             onPreview={(selected) => {

@@ -15,6 +15,7 @@ import {
   subscribeToDataUpdates,
 } from '@/lib/db.client';
 
+import { groupPlayRecords, type GroupedPlayRecord } from '@/lib/play-record-groups';
 import { TVCardMenuHandler } from '@/components/tv/TVCard';
 import TVLayout from '@/components/tv/TVLayout';
 import TVRecordMenu from '@/components/tv/TVRecordMenu';
@@ -47,10 +48,14 @@ function hrefFromKey(
   }`;
 }
 
-function recordToItem([key, record]: [string, PlayRecord]): TVItem {
+function recordToItem(record: GroupedPlayRecord): TVItem {
+  const key = record.key;
   const currentEpisode = Math.max(1, record.index || 1);
   return {
     id: key,
+    recordKeys: record.recordKeys,
+    sourceName: record.source_name,
+    playTime: record.play_time,
     title: record.title,
     poster: record.cover,
     year: record.year,
@@ -71,9 +76,8 @@ function recordToItem([key, record]: [string, PlayRecord]): TVItem {
 }
 
 function recordsToItems(records: Record<string, PlayRecord>): TVItem[] {
-  return Object.entries(records)
-    .filter(([id, record]) => record.origin !== 'live' && !/^(?:live_|xiaoya\+|tvbox:)/.test(id))
-    .sort((a, b) => (b[1].save_time || 0) - (a[1].save_time || 0))
+  return groupPlayRecords(Object.fromEntries(Object.entries(records)
+    .filter(([id, record]) => record.origin !== 'live' && !/^(?:live_|xiaoya\+|tvbox:)/.test(id))))
     .slice(0, 20)
     .map(recordToItem);
 }
@@ -110,13 +114,11 @@ export default function TVHomeClient() {
     let notice = '';
     try {
       const records = await getAllPlayRecords();
-      const keys = Object.entries(records)
-        .sort((a, b) => (b[1].save_time || 0) - (a[1].save_time || 0))
-        .slice(0, 20)
-        .map(([id]) => id);
+      const recent = recordsToItems(records);
+      const keys = recent.flatMap(item => item.recordKeys || [item.id]);
       if (keys.length) {
         await deletePlayRecords(keys);
-        notice = '已清理 ' + keys.length + ' 条最近播放记录';
+        notice = '已清理 ' + recent.length + ' 项最近观看影片';
       } else {
         notice = '没有需要清理的播放记录';
       }
@@ -155,7 +157,7 @@ export default function TVHomeClient() {
           [
             {
               title: '继续观看',
-              subtitle: '最近 20 条播放记录',
+              subtitle: '最近 20 部影片',
               items: recordsToItems(records),
             },
             ...current.filter((section) => section.title !== '继续观看'),
@@ -193,7 +195,7 @@ export default function TVHomeClient() {
         .map(favoriteToItem);
 
       const next: TVSection[] = [
-        { title: '继续观看', subtitle: '最近 20 条播放记录', items: playItems },
+        { title: '继续观看', subtitle: '最近 20 部影片', items: playItems },
         { title: '我的收藏', items: favoriteItems },
       ].filter(section => section.items.length > 0);
       // Merge by category, retaining original data timestamps on failures.
@@ -272,7 +274,7 @@ export default function TVHomeClient() {
   );
 
   const removeRecord = async (item: TVItem) => {
-    await deletePlayRecords([item.id]);
+    await deletePlayRecords(item.recordKeys || [item.id]);
     setSections((current) =>
       current
         .map((section) =>

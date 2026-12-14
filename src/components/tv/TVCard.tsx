@@ -19,11 +19,13 @@ export default function TVCard({
   onMenu,
   onPreview,
   focusId,
+  history = false,
 }: {
   item: TVItem;
   onMenu?: TVCardMenuHandler;
   onPreview?: (item: TVItem) => void;
   focusId?: string;
+  history?: boolean;
 }) {
   const router = useRouter();
   const isQuark=item.id.startsWith('quark-personal+') || Boolean(item.href && /^\/tv\/play\?/.test(item.href) && new URLSearchParams(item.href.split('?')[1]).get('source')==='quark-personal');
@@ -55,6 +57,8 @@ export default function TVCard({
       item.year ? `&year=${encodeURIComponent(item.year)}` : ''
     }${item.type ? `&stype=${item.type}` : ''}`;
 
+  const seconds = Math.max(0, Math.floor(item.playTime || 0));
+  const watched = seconds >= 60 ? `${Math.floor(seconds / 60)}分${String(seconds % 60).padStart(2, '0')}秒` : `${seconds}秒`;
   return (
     <button
       type='button'
@@ -79,12 +83,31 @@ export default function TVCard({
         event.preventDefault();
         onMenu(item, event.currentTarget);
       }}
-      className={`tv-focusable cinema-card group w-44 shrink-0 rounded-2xl p-2 text-left outline-none lg:w-52 2xl:w-56 ${
+      className={`tv-focusable cinema-card ${history ? 'cinema-history-card' : ''} group w-44 shrink-0 rounded-2xl p-2 text-left outline-none lg:w-52 2xl:w-56 ${
         item.isInvalid
           ? 'cursor-not-allowed'
           : 'cursor-pointer focus:bg-[#232325]'
       }`}
     >
+      {history ? (
+        <div className='cinema-history-image'>
+          {poster ? (
+            <img src={poster} alt='' loading='lazy' decoding='async' className='cinema-history-cover' />
+          ) : isQuark ? (
+            <div className='cinema-history-cloud'><Cloud aria-hidden='true' /></div>
+          ) : <div className='cinema-history-empty' />}
+          <div className='cinema-history-shade' />
+          <h3 className='cinema-history-title'>{item.title}</h3>
+          <div className='cinema-history-play' aria-hidden='true'><Play strokeWidth={1.6} /></div>
+          <div className='cinema-history-meta'>
+            <span>{item.currentEpisode != null ? `第 ${item.currentEpisode} 集 · ` : ''}{watched}</span>
+            <span className='cinema-history-source'>{isQuark ? '夸克' : item.sourceName || item.year || '继续观看'}</span>
+          </div>
+          <div role='progressbar' aria-label='观看进度' aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress !== null && Number.isFinite(progress) ? progress : 0} className='cinema-history-progress'>
+            <div style={{width: `${progress !== null && Number.isFinite(progress) ? progress : 0}%`}} />
+          </div>
+        </div>
+      ) : (<>
       <div className='relative aspect-[2/3] overflow-hidden rounded-lg bg-[#232325]'>
         {item.currentEpisode != null && item.totalEpisodes != null && (
           <span
@@ -152,6 +175,7 @@ export default function TVCard({
           </span>
         )}
       </div>
+      </>)}
     </button>
   );
 }

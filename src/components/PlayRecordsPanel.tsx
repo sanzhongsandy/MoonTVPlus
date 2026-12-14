@@ -14,9 +14,7 @@ import {
 
 import VideoCard from '@/components/VideoCard';
 
-type PlayRecordItem = PlayRecord & {
-  key: string;
-};
+import { groupPlayRecords, type GroupedPlayRecord as PlayRecordItem } from '@/lib/play-record-groups';
 
 interface PlayRecordsPanelProps {
   isOpen: boolean;
@@ -50,12 +48,7 @@ export default function PlayRecordsPanel({
     setLoading(true);
     try {
       const allRecords = await getAllPlayRecords();
-      const sorted = Object.entries(allRecords)
-        .map(([key, record]) => ({
-          ...record,
-          key,
-        }))
-        .sort((a, b) => b.save_time - a.save_time);
+      const sorted = groupPlayRecords(allRecords);
       setPlayRecords(sorted);
       setSelectedKeys((prev) => {
         if (prev.size === 0) return prev;
@@ -114,7 +107,7 @@ export default function PlayRecordsPanel({
 
     setDeletingSelected(true);
     try {
-      const keysToDelete = Array.from(selectedKeys);
+      const keysToDelete = playRecords.filter(record => selectedKeys.has(record.key)).flatMap(record => record.recordKeys);
       await deletePlayRecords(keysToDelete);
       setPlayRecords((prev) =>
         prev.filter((record) => !selectedKeys.has(record.key))
@@ -139,12 +132,7 @@ export default function PlayRecordsPanel({
       'playRecordsUpdated',
       (newRecords: Record<string, PlayRecord>) => {
         if (!isOpen) return;
-        const sorted = Object.entries(newRecords)
-          .map(([key, record]) => ({
-            ...record,
-            key,
-          }))
-          .sort((a, b) => b.save_time - a.save_time);
+        const sorted = groupPlayRecords(newRecords);
         setPlayRecords(sorted);
         setSelectedKeys((prev) => {
           if (prev.size === 0) return prev;
@@ -269,6 +257,7 @@ export default function PlayRecordsPanel({
                       line={record.line}
                       query={record.search_title}
                       from='playrecord'
+                      playRecordKeys={record.recordKeys}
                       onDelete={() =>
                         setPlayRecords((prev) =>
                           prev.filter((item) => item.key !== record.key)
