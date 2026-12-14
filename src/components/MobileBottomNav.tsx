@@ -84,7 +84,7 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
     if (runtimeConfig?.PRIVATE_LIBRARY_ENABLED) {
       items.push({
         icon: Container,
-        label: '私人影库',
+        label: '夸克',
         href: '/private-library',
       });
     }
@@ -101,7 +101,7 @@ const MobileBottomNav = ({ activePath }: MobileBottomNavProps) => {
     if (runtimeConfig?.CUSTOM_CATEGORIES?.length > 0) {
       items.push({
         icon: Star,
-        label: '自定义',
+        label: '爱好',
         href: '/douban?type=custom',
       });
     }

@@ -39,7 +39,7 @@ export async function middleware(request: NextRequest) {
     if (!authInfo.password || authInfo.password !== process.env.PASSWORD) {
       return handleAuthFailure(request, pathname);
     }
-    return NextResponse.next();
+    return enforcePrivateLibraryOwner(request, authInfo.username);
   }
 
   // 其他模式：验证签名和时间戳，支持自动续期
@@ -97,6 +97,20 @@ export async function middleware(request: NextRequest) {
 
   // 签名验证通过
   // 注意：Token 续期由前端负责，Middleware 不再自动刷新
+  return enforcePrivateLibraryOwner(request, authInfo.username);
+}
+
+// Private library routes are never shared with other accounts, even admins.
+function enforcePrivateLibraryOwner(request: NextRequest, username?: string) {
+  const { pathname, searchParams } = request.nextUrl;
+  const privatePage = pathname === '/private-library' || pathname.startsWith('/private-library/') ||
+    pathname === '/tv/private' || pathname.startsWith('/tv/private/') ||
+    ((pathname === '/tv/play' || pathname === '/play') && searchParams.get('source') === 'quark-personal');
+  const privateApi = pathname === '/api/netdisk/quark/personal' || pathname === '/api/netdisk/quark/tv-auth';
+  if ((privatePage || privateApi) && (!username || username !== process.env.USERNAME)) {
+    if (privateApi) return NextResponse.json({error:'无权限访问该功能'}, {status:403,headers:{'Cache-Control':'private, no-store'}});
+    return NextResponse.redirect(new URL(pathname.startsWith('/tv') ? '/tv' : '/', request.url), {headers:{'Cache-Control':'private, no-store'}});
+  }
   return NextResponse.next();
 }
 

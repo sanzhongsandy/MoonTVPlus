@@ -32,6 +32,7 @@
     "deploy:edgeone:auto": "edgeone makers deploy",
     "mock:manga": "node mocks/suwayomi/server.mjs",
     "dev:local": "node scripts/dev-local.cjs",
+    "quark:sync": "node scripts/quark-sync.cjs",
     "check:network": "node scripts/check-network.cjs",
     "check:local-login": "node scripts/check-local-login.cjs"
   },

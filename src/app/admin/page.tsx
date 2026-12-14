@@ -152,8 +152,8 @@ const buttonStyles = {
 };
 
 const RETIRED_PERMISSIONS = new Set(['xiaoya','ai_ask','live','web_live','music','books','netdisk_search','magnet_search','magnet_save_private_library','netdisk_transfer','netdisk_temp_play','emby']);
-const ACTIVE_FEATURE_PERMISSION_OPTIONS = FEATURE_PERMISSION_OPTIONS.filter(option => !RETIRED_PERMISSIONS.has(option.key));
-const DEFAULT_GROUP_PERMISSIONS = ALL_FEATURE_PERMISSION_KEYS.filter(key => !RETIRED_PERMISSIONS.has(key));
+const ACTIVE_FEATURE_PERMISSION_OPTIONS = FEATURE_PERMISSION_OPTIONS.filter(option => option.key !== 'private_library' && !RETIRED_PERMISSIONS.has(option.key));
+const DEFAULT_GROUP_PERMISSIONS = ALL_FEATURE_PERMISSION_KEYS.filter(key => key !== 'private_library' && !RETIRED_PERMISSIONS.has(key));
 
 /** 用户及用户组共用同一份可用视频源列表。 */
 const getPermissionSourceOptions = (config: AdminConfig | null) =>
@@ -3471,7 +3471,7 @@ const UserConfig = ({
 };
 
 const QuarkTVStatusPanel = () => {
-  type Status={enabled:boolean;configured:boolean;clientConfigured:boolean;authorized:boolean;pending:boolean;storageAvailable:boolean;storageKind?:string;deviceId:string;compatibilityAvailable?:boolean;profile?:string;allowHttpBroker?:boolean;lastBrokerProtocol?:'https'|'http'|null};
+  type Status={localAuth?:boolean;enabled:boolean;configured:boolean;clientConfigured:boolean;authorized:boolean;pending:boolean;storageAvailable:boolean;storageKind?:string;deviceId:string;compatibilityAvailable?:boolean;profile?:string};
   const [status,setStatus]=useState<Status|null>(null);
   const [qr,setQR]=useState('');
   const [message,setMessage]=useState('');
@@ -3485,7 +3485,7 @@ const QuarkTVStatusPanel = () => {
   const action=async(name:string)=>{
     setBusy(true);setMessage('');
     try{
-      const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(name==='http-fallback'?{action:name,allow:!status?.allowHttpBroker}:{action:name})});
+      const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:name})});
       const data=await r.json();if(!r.ok)throw Error(data.error||'操作失败');
       if(name==='start'){setQR(data.qr);setMessage('请用手机夸克扫码，确认后点击完成授权。');}
       if(name==='confirm'){if(data.pending){setMessage('尚未收到扫码确认，请在手机上确认后重试。');return;}setQR('');setMessage('登录成功');}
@@ -3503,15 +3503,15 @@ const QuarkTVStatusPanel = () => {
     <div className='flex items-center gap-3'><h3 className='text-lg font-semibold'>夸克</h3><span className='text-sm'>{status?.authorized?(status.enabled?'已登录':'已登录 · 已停用'):'未登录'}</span></div>
     {status?.storageAvailable===false&&<p className='text-sm text-amber-500'>授权存储不可用，请检查数据库。</p>}
     <div className='flex flex-wrap gap-2'>
-      <button type='button' className={button} disabled={busy||(!status?.clientConfigured&&!status?.compatibilityAvailable)||!status?.storageAvailable} onClick={()=>void action('start')}>{status?.authorized?'重新扫码':'扫码登录'}</button>
+      {status?.localAuth&&<button type='button' className={button} disabled={busy||(!status?.clientConfigured&&!status?.compatibilityAvailable)||!status?.storageAvailable} onClick={()=>void action('start')}>{status?.authorized?'重新扫码':'扫码登录'}</button>}
       {status?.authorized&&<button type='button' className={button} disabled={busy} onClick={()=>void action(status.enabled?'disable':'enable')}>{status.enabled?'停用':'启用'}</button>}
-      {status?.authorized&&<button type='button' className='rounded-lg border px-4 py-2' disabled={busy} onClick={()=>{if(window.confirm('确定清除本地夸克授权？'))void action('disconnect');}}>退出登录</button>}
+      {status?.authorized&&<button type='button' className='rounded-lg border px-4 py-2' disabled={busy} onClick={()=>{if(window.confirm('确定清除当前环境的夸克授权？'))void action('disconnect');}}>退出登录</button>}
       <a className='self-center text-blue-500' href='/tv/private/quark'>打开夸克</a>
     </div>
     {qr&&<div className='space-y-2'><img src={qr} alt='夸克授权二维码' className='w-48 h-48 bg-white rounded'/><button type='button' className={button} disabled={busy} onClick={()=>void action('confirm')}>完成登录</button></div>}
-    {!qr&&status?.pending&&<button type='button' className={button} disabled={busy} onClick={()=>void action('confirm')}>确认已扫码</button>}
+    {!qr&&status?.localAuth&&status?.pending&&<button type='button' className={button} disabled={busy} onClick={()=>void action('confirm')}>确认已扫码</button>}
     {message&&<p role='status' className='text-sm'>{message}</p>}
-    <details className='space-y-2 text-sm'><summary className='cursor-pointer'>连接设置</summary><label className='flex items-center gap-2'><input type='checkbox' checked={status?.allowHttpBroker===true} disabled={busy||!status?.storageAvailable} onChange={()=>void action('http-fallback')}/> HTTPS 不可用时允许 HTTP</label><p className='text-amber-500'>HTTP 会明文传输账户令牌，存在被截获风险。</p></details>
+    {status&&!status.localAuth&&<p className='text-sm text-gray-500'>请在 Mac 本地完成扫码授权，再运行 pnpm quark:sync 同步到云端。</p>}
   </section>;
 };
 
@@ -8681,6 +8681,7 @@ function AdminPageClient() {
     },
     {
       key: 'quarkTVConfig',
+      ownerOnly: true,
       title: '夸克',
       icon: <Cloud size={20} className={navIconClass} />,
       render: () => <QuarkTVStatusPanel />,

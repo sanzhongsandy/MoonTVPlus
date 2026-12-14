@@ -718,7 +718,7 @@ function DoubanPageClient() {
       ? '动漫'
       : type === 'show'
       ? '综艺'
-      : '自定义';
+      : '爱好';
   };
 
   const getPageDescription = () => {

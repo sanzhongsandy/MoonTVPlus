@@ -19,9 +19,9 @@ export function createEmptyFeatureAccessMap(): FeatureAccessMap {
   }, {} as FeatureAccessMap);
 }
 
-function createFullFeatureAccessMap(): FeatureAccessMap {
+function createFullFeatureAccessMap(username: string): FeatureAccessMap {
   return ALL_FEATURE_PERMISSION_KEYS.reduce((acc, key) => {
-    acc[key] = !retiredPermissions.has(key);
+    acc[key] = !retiredPermissions.has(key) && (key !== 'private_library' || username === process.env.USERNAME);
     return acc;
   }, {} as FeatureAccessMap);
 }
@@ -33,7 +33,7 @@ function isPrivilegedRole(role?: string) {
 async function getUserFeatureAccessMap(username: string): Promise<FeatureAccessMap> {
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   if (storageType === 'localstorage') {
-    return createFullFeatureAccessMap();
+    return createFullFeatureAccessMap(username);
   }
 
   const userInfo = await db.getUserInfoV2(username);
@@ -42,7 +42,7 @@ async function getUserFeatureAccessMap(username: string): Promise<FeatureAccessM
   }
 
   if (username === process.env.USERNAME || isPrivilegedRole(userInfo.role)) {
-    return createFullFeatureAccessMap();
+    return createFullFeatureAccessMap(username);
   }
 
   const config = await getConfig();
@@ -50,7 +50,7 @@ async function getUserFeatureAccessMap(username: string): Promise<FeatureAccessM
 
   // 兼容旧用户：未分配用户组时，默认拥有全部功能权限
   if (tags.length === 0) {
-    return createFullFeatureAccessMap();
+    return createFullFeatureAccessMap(username);
   }
 
   const allowedPermissions = new Set<FeaturePermissionKey>();
@@ -63,7 +63,7 @@ async function getUserFeatureAccessMap(username: string): Promise<FeatureAccessM
   });
 
   return ALL_FEATURE_PERMISSION_KEYS.reduce((acc, key) => {
-    acc[key] = !retiredPermissions.has(key) && allowedPermissions.has(key);
+    acc[key] = key !== 'private_library' && !retiredPermissions.has(key) && allowedPermissions.has(key);
     return acc;
   }, {} as FeatureAccessMap);
 }
@@ -75,7 +75,7 @@ export async function getUserFeatureAccess(username?: string | null): Promise<Fe
   } catch (error) {
     console.error('[Permissions] Failed to load feature access:', error);
     return username === process.env.USERNAME
-      ? createFullFeatureAccessMap()
+      ? createFullFeatureAccessMap(username)
       : createEmptyFeatureAccessMap();
   }
 }

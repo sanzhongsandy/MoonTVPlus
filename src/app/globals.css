@@ -1008,14 +1008,10 @@ html[data-loading-style='grid'] .mtv-err-box {
 }
 
 /* 加载遮罩用 fixed 铺满整个视口，桌面端要把左侧固定侧边栏的宽度让出来，
-   否则内容会按「含侧边栏的整屏」居中，看起来偏左。左偏移跟随侧边栏展开/收起：
-   Sidebar 收起时会在 <html> 上写 data-sidebar-collapsed。移动端无侧边栏，不偏移。 */
+   否则内容会按「含侧边栏的整屏」居中，看起来偏左。与固定网页导航宽度一致；移动端不偏移。 */
 @media (min-width: 768px) {
   .mtv-load-overlay {
-    left: 16rem; /* 侧边栏展开 = w-64 */
-  }
-  html[data-sidebar-collapsed] .mtv-load-overlay {
-    left: 4rem; /* 侧边栏收起 = w-16 */
+    left: var(--samtv-web-rail-width, 7.5rem);
   }
 }
 
@@ -1280,7 +1276,7 @@ html.dark .fouru-source-panel .fouru-source-pill { color:#e1eaf2!important; back
 /* 4UTV D-pad layout: stable rail, normal-flow banner, visible card focus. */
 html.cinema-tv { overflow-x: hidden; overflow-y: auto; }
 html.cinema-tv body { height: auto; overflow: visible; }
-.cinema-layout { --cinema-rail-width: 104px; overflow: visible; }
+.cinema-layout { --cinema-rail-width: 120px; overflow: visible; }
 .cinema-nav { width: var(--cinema-rail-width); overflow-x: hidden; }
 .cinema-content { margin-left: var(--cinema-rail-width) !important; min-width: 0; max-width: calc(100vw - var(--cinema-rail-width)); }
 .cinema-nav-label { white-space: nowrap; }
@@ -1305,7 +1301,7 @@ html.cinema-tv body { height: auto; overflow: visible; }
 html.fourutv-ten-foot { font-size: 19px; }
 @media (min-height: 950px) { html.fourutv-ten-foot { font-size: 21px; } }
 @media (max-height: 650px) { html.fourutv-ten-foot { font-size: 17px; } }
-html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: clamp(186px, 12.5vw, 252px); }
+html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: clamp(132px, 7.5vw, 156px); }
 html.fourutv-ten-foot .cinema-nav {
   padding: 14px 8px;
   background: linear-gradient(160deg, rgba(42,53,66,.94), rgba(15,21,30,.97) 65%, rgba(32,44,55,.94));
@@ -1320,9 +1316,9 @@ html.fourutv-ten-foot .cinema-nav {
   }
 }
 html.fourutv-ten-foot .cinema-nav nav { padding: 4px 8px; overflow-y: auto; }
-html.fourutv-ten-foot .cinema-nav-brand { flex: none; margin: 0 0 10px; padding: 6px 12px; font-size: 1.9rem; line-height: 1.3; }
+html.fourutv-ten-foot .cinema-nav-brand { flex: none; margin: 0 0 12px; padding: 6px 0; line-height: 1.2; }
 html.fourutv-ten-foot .cinema-nav-items { min-height: 480px; flex: 1; gap: 5px; }
-html.fourutv-ten-foot .cinema-nav-item { flex: 1 0 0; flex-direction: row; justify-content: flex-start; min-height: 48px; font-size: clamp(19px, 1.35vw, 28px); line-height: 1.2; gap: clamp(9px, 1vw, 18px); padding: 4px 10px; }
+html.fourutv-ten-foot .cinema-nav-item { flex: 1 0 0; flex-direction: row; justify-content: flex-start; min-height: 48px; font-size: clamp(19px, 1.25vw, 25px); line-height: 1.2; gap: 8px; padding: 4px 8px; }
 html.fourutv-ten-foot .cinema-nav-icon { width: clamp(24px, 3.2vh, 35px); height: clamp(24px, 3.2vh, 35px); transition: transform 120ms ease; }
 html.fourutv-ten-foot .cinema-nav-item[aria-current='page'] { background: rgba(255,255,255,.13); color: #fff; }
 html.fourutv-ten-foot .cinema-nav-item[aria-current='page'] .cinema-nav-icon { transform: scale(1.12); }
@@ -1330,7 +1326,7 @@ html.fourutv-ten-foot .cinema-nav-item:focus .cinema-nav-icon { transform: scale
 html.fourutv-ten-foot .cinema-nav-item:focus { background: rgba(155,205,225,.24); color: #fff; outline: 2px solid rgba(220,247,255,.92) !important; outline-offset: -2px; }
 html.fourutv-ten-foot .cinema-nav-label { transform-origin: left center; }
 html.fourutv-ten-foot .cinema-nav-item:focus .cinema-nav-label { transform: scale(1.07); }
-@media (max-width: 1000px) { html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: 176px; } html.fourutv-ten-foot .cinema-nav-item { font-size: 18px; gap: 8px; padding-inline: 8px; } }
+@media (max-width: 1000px) { html.fourutv-ten-foot .cinema-layout { --cinema-rail-width: 126px; } html.fourutv-ten-foot .cinema-nav-item { font-size: 19px; gap: 7px; padding-inline: 7px; } }
 html.fourutv-ten-foot .cinema-hero { height: clamp(260px, 32vh, 370px); }
 html.fourutv-ten-foot .cinema-hero-copy { max-width: 1000px; }
 html.fourutv-ten-foot .cinema-hero-copy h1 { line-height: 1.12; }
@@ -1351,16 +1347,25 @@ html.fourutv-ten-foot [data-tv-player-control] button > svg,
 html.fourutv-ten-foot button[data-tv-player-control] > svg,
 html.fourutv-ten-foot [data-tv-live-control] button > svg { min-width: 24px; min-height: 24px; }
 
-/* Transparent ten-foot navigation; no filled focus tiles. */
+/* Keep the full D-pad hit area; decorate only the centered icon/label tile. */
 html.fourutv-ten-foot .cinema-nav { background: transparent; box-shadow: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.cinema-nav .cinema-nav-item[aria-current='page'],
 html.fourutv-ten-foot .cinema-nav-item[aria-current='page'],
+.cinema-nav .cinema-nav-item:focus,
+.cinema-nav .cinema-nav-item:focus-visible,
+.cinema-nav .cinema-nav-item.tv-focused,
 html.fourutv-ten-foot .cinema-nav-item:focus,
-html.fourutv-ten-foot .cinema-nav-item.tv-focused { background: transparent; box-shadow: none; outline: none !important; color: white; }
-html.fourutv-ten-foot .cinema-nav-item:focus .cinema-nav-label { transform: scale(1.15); }
-
-/* Transparent rail with filled active and focused navigation tiles. */
-html.fourutv-ten-foot .cinema-nav-item[aria-current='page'] { background: #283b4b; outline: 2px solid rgba(255,255,255,.55) !important; outline-offset: -3px; }
-html.fourutv-ten-foot .cinema-nav-item:focus, html.fourutv-ten-foot .cinema-nav-item.tv-focused { outline: 3px solid white !important; outline-offset: -3px; background: #405d75; }
+html.fourutv-ten-foot .cinema-nav-item.tv-focused { background: transparent; color: #fff; outline: none !important; box-shadow: none !important; }
+.cinema-nav .cinema-nav-item,
+html.fourutv-ten-foot .cinema-nav-item { justify-content: center; align-items: center; }
+.cinema-nav .cinema-nav-tile { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; padding: 8px; border-radius: 10px; white-space: nowrap; }
+.cinema-nav .cinema-nav-item[aria-current='page'] .cinema-nav-tile { background-color: rgba(215,25,32,.10); }
+.cinema-nav .cinema-nav-item:focus .cinema-nav-tile,
+.cinema-nav .cinema-nav-item:focus-visible .cinema-nav-tile,
+.cinema-nav .cinema-nav-item.tv-focused .cinema-nav-tile { outline: 2px solid rgba(255,255,255,.9); outline-offset: -2px; }
+html.fourutv-ten-foot .cinema-nav-item:focus .cinema-nav-label { transform: none; }
+html.fourutv-ten-foot .cinema-nav-item:focus .cinema-nav-icon,
+html.fourutv-ten-foot .cinema-nav-item[aria-current='page'] .cinema-nav-icon { transform: none; }
 html.fourutv-ten-foot .cinema-category-entry:focus { outline: 3px solid white !important; outline-offset: 2px; background: transparent; }
 
 /* Compact playback menus retain a clear TV focus ring without opaque green blocks. */
@@ -1438,3 +1443,32 @@ html.fourutv-ten-foot .cinema-nav .cinema-nav-settings { min-height: clamp(48px,
 .samtv-tv-settings-title { font-size: clamp(29px,3vw,54px); font-weight: 700; margin-bottom: 24px; }
 .samtv-tv-settings-row { display: flex; align-items: center; gap: 16px; min-height: 68px; border: 1px solid rgba(255,255,255,.09); background: #262c36; color: #f4f6f8; border-radius: 14px; padding: 14px 20px; text-align: left; font-size: clamp(18px,1.5vw,26px); }
 .samtv-tv-settings-row:focus, .samtv-tv-settings-row.tv-focused { background: #405d75; outline: 3px solid white !important; outline-offset: 2px; }
+
+/* Fixed compact web/iPad navigation; independent of cinema/TV navigation. */
+:root { --samtv-web-rail-width: 7.5rem; }
+.samtv-web-rail, .samtv-web-rail-offset { width: var(--samtv-web-rail-width); }
+.samtv-web-rail { height: 100vh; height: 100dvh; }
+.samtv-web-rail .samtv-web-rail-brand { width: 100%; min-width: 0; min-height: 100px; padding: 12px 0; flex-direction: column; gap: 6px; justify-content: center; }
+.samtv-web-rail .samtv-web-rail-brand img { width: 38px; height: 38px; }
+.samtv-web-rail .samtv-web-rail-link, .samtv-web-rail .samtv-settings-trigger-rail { min-height: 56px; padding: 8px 10px; gap: 9px; font-size: 19px; line-height: 1.25; }
+.samtv-web-rail-items { display: flex; flex-direction: column; gap: 9px; }
+.samtv-web-rail-items > a { flex-shrink: 0; }
+.samtv-web-rail .samtv-web-rail-link svg, .samtv-web-rail .samtv-settings-trigger-rail svg { width: 24px; height: 24px; }
+.samtv-web-rail .samtv-sidebar-settings { padding: 10px 8px max(12px, env(safe-area-inset-bottom)); border-color: rgba(128,128,128,.18); }
+.samtv-web-rail .samtv-settings-trigger-rail { color: #374151; }
+.dark .samtv-web-rail .samtv-settings-trigger-rail { color: #d3dae2; }
+.samtv-web-rail .samtv-settings-trigger-rail:hover, .samtv-web-rail .samtv-settings-trigger-rail[aria-expanded='true'] { background: rgba(128,128,128,.14); }
+.samtv-web-rail .samtv-web-rail-link:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+/* Stack the same icon and complete wordmark in both web and TV rails. */
+.samtv-rail-wordmark { font-size: 21px; font-weight: 800; letter-spacing: -.045em; white-space: nowrap; line-height: 1.15; }
+.cinema-nav { padding-inline: 6px; }
+.cinema-nav nav, html.fourutv-ten-foot .cinema-nav nav { padding-inline: 4px; }
+.cinema-nav .cinema-nav-brand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; margin-bottom: 12px; padding: 6px 0; color: #f0f9ff; }
+.cinema-nav .cinema-nav-brand img { width: 44px; height: 44px; }
+.cinema-nav .samtv-rail-wordmark { font-size: 24px; }
+.cinema-nav .samtv-rail-wordmark > span { color: #52e7e1; }
+.cinema-nav .cinema-nav-item, html.fourutv-ten-foot .cinema-nav-item { gap: 0; padding-inline: 0; }
+.cinema-nav .cinema-nav-icon { width: 24px; height: 24px; }
+html.fourutv-ten-foot .cinema-nav-icon { width: clamp(24px, 2.8vh, 30px); height: clamp(24px, 2.8vh, 30px); }
+@media (max-height: 650px) { .cinema-nav .cinema-nav-brand img { width: 34px; height: 34px; } .cinema-nav .samtv-rail-wordmark { font-size: 20px; } }

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ReactNode, useEffect, useRef } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 
 import TVVirtualRemote from './TVVirtualRemote';
 
@@ -37,6 +37,10 @@ export default function TVLayout({
   fullBleed?: boolean;
 }) {
   const pathname = usePathname();
+  const [privateLibraryEnabled, setPrivateLibraryEnabled] = useState(false);
+  useEffect(() => {
+    setPrivateLibraryEnabled((window as unknown as { RUNTIME_CONFIG?: { PRIVATE_LIBRARY_ENABLED?: boolean } }).RUNTIME_CONFIG?.PRIVATE_LIBRARY_ENABLED === true);
+  }, [pathname]);
   const router = useRouter();
   const navTimer = useRef<number | null>(null);
   const cancelNav = () => {
@@ -60,9 +64,13 @@ export default function TVLayout({
             aria-label='电视导航'
             className='flex min-h-0 flex-1 flex-col overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
           >
-            <div className='cinema-nav-brand mb-4 text-left text-2xl font-black tracking-tighter text-cyan-300' aria-label='4UTV'>4U<span className='text-sm'>TV</span></div>
+            <div className='cinema-nav-brand fouru-brand' aria-label='4U2X'>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src='/icons/4utv-192.png' alt='' width={44} height={44}/>
+              <span className='samtv-rail-wordmark'>4U<span>2X</span></span>
+            </div>
             <div className='cinema-nav-items flex min-h-0 flex-1 flex-col'>
-              {navItems.map((item) => {
+              {navItems.filter(item => item.href !== '/tv/private/quark' || privateLibraryEnabled).map((item) => {
                 const active =
                   item.href === '/tv'
                     ? pathname === '/tv'
@@ -95,12 +103,14 @@ export default function TVLayout({
                         : 'text-[#a1a1a6]'
                     }`}
                   >
-                    <Icon
-                      className='cinema-nav-icon shrink-0'
-                      strokeWidth={1.5}
-                      aria-hidden='true'
-                    />
-                    <span className='cinema-nav-label'>{item.label}</span>
+                    <span className='cinema-nav-tile'>
+                      <Icon
+                        className='cinema-nav-icon shrink-0'
+                        strokeWidth={1.5}
+                        aria-hidden='true'
+                      />
+                      <span className='cinema-nav-label'>{item.label}</span>
+                    </span>
                   </Link>
                 );
               })}

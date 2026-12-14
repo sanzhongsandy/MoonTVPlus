@@ -13,9 +13,18 @@ function formatQuarkTime(value?:number):string|null{
 }
 export function quarkEntryTimeLabel(entry:QuarkEntry):string{
   const added=formatQuarkTime(entry.createdAt);
-  if(added)return '添加于 '+added;
+  if(added)return added;
   const updated=formatQuarkTime(entry.updatedAt);
-  return updated?'更新于 '+updated:'添加时间未知';
+  return updated?'更新于 '+updated:'';
+}
+
+// The folder API already provides byte sizes; zero also represents missing data.
+export function quarkEntrySizeLabel(entry:QuarkEntry):string{
+  if(entry.folder||!Number.isFinite(entry.size)||entry.size<=0)return '';
+  const units=['B','KB','MB','GB','TB'];
+  const index=Math.min(units.length-1,Math.floor(Math.log(entry.size)/Math.log(1024)));
+  const size=entry.size/Math.pow(1024,Math.max(0,index));
+  return (index<=0?String(Math.round(size)):size.toFixed(index>=3?2:1))+' '+units[Math.max(0,index)];
 }
 const cache=new Map<string,{until:number;data:QuarkFolderPage}>();
 export async function readQuarkFolder(id:string,page=1,sort:QuarkSort='name'):Promise<QuarkFolderPage>{
