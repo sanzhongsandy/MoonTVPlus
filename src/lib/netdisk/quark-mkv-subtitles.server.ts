@@ -82,7 +82,8 @@ async function indexFor(scope:string,id:string,budget:ReadBudget,needUrl=false){
       budget.urlRefreshed=true;
       const check=boundedReader(url,old.total,budget);
       // Verify the renewed link's total size before reusing offsets.
-      const bytes=await check.read(0,16);
+      let bytes:Uint8Array;
+      try{bytes=await check.read(0,16);}catch(error){if((error as {code?:string})?.code==='RANGE')cache.delete(cacheKey);throw error;}
       if(bytes[0]!==0x1a||bytes[1]!==0x45||bytes[2]!==0xdf||bytes[3]!==0xa3){
         cache.delete(cacheKey);fail('INDEX_INVALID','原画文件已变化，请重新识别字幕');
       }
@@ -118,7 +119,7 @@ export async function getQuarkMkvWindow(scope:string,id:string,track:number,wind
   try{
     const result=await readMkvWindow(boundedReader(data.url,data.total,budget).read,data.index,track,window,cursor);
     if(result.retry?.code==='FORBIDDEN')data.urlExpires=0;
-    return {...result,stats:stats(budget)};
+    return {...result,fingerprint:data.fingerprint,stats:stats(budget)};
   }catch(error){
     // Renew an expired provider URL on the next explicit/window request.
     if((error as {code?:string})?.code==='FORBIDDEN')data.urlExpires=0;
