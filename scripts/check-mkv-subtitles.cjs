@@ -26,6 +26,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'samtv-mkv-'));
     assert.deepEqual(a.cues.map(x=>[x.start,x.end,x.text]),[[1,3,'中文字幕测试'],[29,32,'跨段字幕']]);
     assert.deepEqual(b.cues.map(x=>[x.start,x.end,x.text]),[[29,32,'跨段字幕'],[34,37,'第二段']]);
     assert.equal(a.skipped+b.skipped,0);assert.equal(a.nextCursor,null);assert.equal(b.nextCursor,null);
+    assert(bytes<file.length);console.log(codec,'PASS',{bytes,requests,fileSize:file.length});
     // A transient failure on the second cue must preserve the first and resume at its cursor.
     const {MkvSubtitleError}=require(js);
     const entries=index.entries.get(track.number);
@@ -47,7 +48,6 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'samtv-mkv-'));
       assert.equal(resumed.cues[0].text,'跨段字幕');
       console.log(codec,'partial retry/resume PASS');
     }
-    assert(bytes<file.length);console.log(codec,'PASS',{bytes,requests,fileSize:file.length});
   }
   await assert.rejects(()=>inspectMkv(async()=>new Uint8Array([0,1,2,3])),e=>e.code==='NOT_MKV');
   console.log('Invalid container rejection PASS');
