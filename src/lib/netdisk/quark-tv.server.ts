@@ -275,9 +275,9 @@ export async function getQuarkTVLinks(id:string) {
 
 // Local diagnostic only: a tiny range request to the provider-issued URL.
 // No account headers, no redirect following, no video relay, no signed URL logging.
-export async function diagnoseQuarkTVLinks(id:string){
+export async function diagnoseQuarkTVLinks(id:string,originalOnly=false){
   const candidates=await getQuarkTVLinks(id);
-  return Promise.all(candidates.slice(0,4).map(async candidate=>{
+  return Promise.all((originalOnly?candidates.filter(candidate=>candidate.label==='TV 原画').slice(0,1):candidates.slice(0,4)).map(async candidate=>{
     const url=new URL(candidate.url);
     const host=url.hostname;
     const label=candidate.label;
