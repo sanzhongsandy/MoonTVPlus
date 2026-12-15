@@ -6,6 +6,7 @@ import { getAuthInfoFromCookie } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { BaseRedisStorage } from '@/lib/redis-base.db';
 import { PlayRecord } from '@/lib/types';
+import { filterUnfinishedPlayRecords, isFinishedPlayRecord } from '@/lib/play-record-completion';
 
 export const runtime = 'nodejs';
 
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
     }
 
     const records = await db.getAllPlayRecords(authInfo.username);
-    return NextResponse.json(records, { status: 200 });
+    return NextResponse.json(filterUnfinishedPlayRecords(records), { status: 200 });
   } catch (err) {
     console.error('获取播放记录失败', err);
     return NextResponse.json(
@@ -101,6 +102,15 @@ export async function POST(request: NextRequest) {
         { error: 'Invalid key format' },
         { status: 400 }
       );
+    }
+
+    if (isFinishedPlayRecord(record)) {
+      // Only remove this exact source/ID; avoid deleting a newer rewatch.
+      const current = await db.getPlayRecord(authInfo.username, source, id);
+      if (current && !(current.save_time > (record.save_time ?? Date.now()))) {
+        await db.deletePlayRecord(authInfo.username, source, id);
+      }
+      return NextResponse.json({ success: true, completed: true }, { status: 200 });
     }
 
     const previous = source.startsWith('tvbox:') && !record.line
