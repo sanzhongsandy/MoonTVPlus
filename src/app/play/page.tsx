@@ -65,6 +65,7 @@ import {
   subscribeToDataUpdates,
 } from '@/lib/db.client';
 import { getDoubanDetail } from '@/lib/douban.client';
+import { hasReachedCredits, RESUME_COMPLETION_RATIO } from '@/lib/play-record-completion';
 import { isEpisodeHiddenByFilter, normalizeEpisodeFilterConfig } from '@/lib/episode-filter';
 import { appendSpecialSourceParam, isSpecialSourceContext } from '@/lib/special-source.client';
 import {
@@ -7586,16 +7587,17 @@ function PlayPageClient() {
     const player = artPlayerRef.current;
     const currentTime = player.currentTime || 0;
     const duration = player.duration || 0;
-    const playTime = Math.floor(currentTime);
+    const completed = currentEpisodeIndexRef.current + 1 === (detailRef.current?.episodes.length || 1) && hasReachedCredits(currentTime, duration);
+    const playTime = completed ? Math.max(Math.floor(currentTime), Math.ceil(Math.floor(duration) * RESUME_COMPLETION_RATIO)) : Math.floor(currentTime);
 
     // 如果播放时间太短（少于5秒）或者视频时长无效，不保存
-    if (currentTime < 1 || !duration) {
+    if (currentTime < 1 || !Number.isFinite(currentTime) || !Number.isFinite(duration) || duration <= 0) {
       return;
     }
 
     const saveKey = JSON.stringify([
       currentSourceRef.current, currentIdRef.current, currentEpisodeIndexRef.current,
-      getActiveTVBoxBridgeLine(detailRef.current)?.name, playTime,
+      getActiveTVBoxBridgeLine(detailRef.current)?.name, completed ? 'completed' : playTime,
     ]);
     if (lastSavedPlayRecordKeyRef.current === saveKey) {
       return;
@@ -10647,7 +10649,8 @@ function PlayPageClient() {
           if (process.env.NEXT_PUBLIC_STORAGE_TYPE === 'upstash') {
             interval = 60000;
           }
-          if (now - lastSaveTimeRef.current > interval) {
+          const reachedEnd = currentEpisodeIndexRef.current + 1 === (detailRef.current?.episodes.length || 1) && hasReachedCredits(artPlayerRef.current?.currentTime || 0, artPlayerRef.current?.duration || 0);
+          if (reachedEnd || now - lastSaveTimeRef.current > interval) {
             saveCurrentPlayProgress();
             lastSaveTimeRef.current = now;
           }
