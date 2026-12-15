@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { hasTVStorage,tvStorageKind,readTVState,writeTVState,type Snapshot,type TVState } from './quark-tv.store';
+import { hasTVStorage,tvStorageKind,readTVState,writeTVState,quarkTVRevisionEpoch,type Snapshot,type TVState } from './quark-tv.store';
 
 const API='https://open-api-drive.quark.cn';
 const BROKER='https://api.extscreen.com/quarkdrive/token';
@@ -59,12 +59,26 @@ function legacy():TVState{
   return {enabled:process.env.QUARK_TV_ENABLED==='true',clientId:process.env.QUARK_TV_CLIENT_ID||'',signKey:process.env.QUARK_TV_SIGN_KEY||'',deviceId:process.env.QUARK_TV_DEVICE_ID||'',accessToken:process.env.QUARK_TV_ACCESS_TOKEN||''};
 }
 async function current(){const stored=await readTVState();return {stored,state:stored?.state||legacy()};}
-export async function quarkTVStatus(){
+async function readQuarkTVStatus(){
   const {stored,state}=await current();
   const directoryCacheScope=createHash('sha256').update(JSON.stringify([process.env.USERNAME||'',state.clientId,state.deviceId,state.directoryCacheScope||(stored?'rev-'+stored.rev:state.accessToken||'')])).digest('hex');
   const configured=Boolean(state.clientId&&state.signKey&&state.deviceId);
   const compatibilityAvailable=!state.clientId&&!state.signKey;
   return {enabled:state.enabled,configured:configured&&Boolean(state.accessToken||state.refreshToken),clientConfigured:configured,compatibilityAvailable,profile:configured?(isCompatibilityProfile(state)?'compatibility':'custom'):compatibilityAvailable?'compatibility':'custom',authorized:Boolean(state.accessToken||state.refreshToken),pending:Boolean(state.queryToken&&(state.pendingUntil||0)>Date.now()),allowHttpBroker:false,lastBrokerProtocol:state.lastBrokerProtocol||null,storageAvailable:hasTVStorage(),storageKind:tvStorageKind(),directoryCacheScope,deviceId:state.deviceId||'',missing:[] as string[]};
+}
+// Cache only derived status for the subtitle hot path, never tokens or permission decisions.
+const SUBTITLE_STATUS_TTL=10*60*1000;
+type QuarkStatus=Awaited<ReturnType<typeof readQuarkTVStatus>>;
+let subtitleStatus:{value:QuarkStatus;until:number;epoch:number}|undefined;
+export function invalidateQuarkSubtitleStatus(){subtitleStatus=undefined;}
+export async function quarkTVStatus(cacheSubtitleStatus=false){
+  const epoch=quarkTVRevisionEpoch(),old=subtitleStatus;
+  if(cacheSubtitleStatus&&old&&old.epoch===epoch&&old.until>Date.now())return old.value;
+  const value=await readQuarkTVStatus();
+  if(epoch===quarkTVRevisionEpoch()&&value.enabled&&value.configured&&value.authorized&&!value.pending)
+    subtitleStatus={value,until:Date.now()+SUBTITLE_STATUS_TTL,epoch};
+  else subtitleStatus=undefined;
+  return value;
 }
 function validInput(s:unknown,max:number):s is string{return typeof s==='string'&&s.trim().length>0&&s.length<=max&&!/[\x00-\x1f\x7f]/.test(s);}
 export async function configureTV(clientId:unknown,signKey:unknown){

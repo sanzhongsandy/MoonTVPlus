@@ -359,6 +359,7 @@ function TVPlayClient() {
   const [subtitleFolder,setSubtitleFolder]=useState<QuarkFolderPage|null>(null);
   const [subtitleFolderError,setSubtitleFolderError]=useState('');
   const [subtitleProbe,setSubtitleProbe]=useState('');
+  const [subtitleUsageOpen,setSubtitleUsageOpen]=useState(false);
   useEffect(()=>{
     const tv=/web[o0]s|netcast|LG Browser/i.test(navigator.userAgent);
     setIsWebOS(tv);
@@ -1700,6 +1701,17 @@ function TVPlayClient() {
               {(!embedded.tracks?.some(t=>t.supported&&t.indexed>0))&&<button type='button' disabled={embedded.discovering} data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>void embedded.discover()}>{embedded.discovering?'识别 MKV 字幕中…':'识别内嵌字幕（独立）'}</button>}
               {embedded.tracks?.map(track=>track.supported&&track.indexed>0?<button key={track.number} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' aria-pressed={embedded.selected===track.number} className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg px-2 py-1 text-left' onClick={()=>{subtitleRequest.current++;setSelectedSubtitle(null);setSubtitleContent(undefined);setSubtitleMessage('');embedded.choose(track.number);closePlayerDialog();}}><span>{quarkMkvTrackLabel(track)} · 内嵌</span>{embedded.selected===track.number&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>:<p key={track.number} className='px-2 text-xs text-neutral-400'>{quarkMkvTrackLabel(track)} · {track.supported?'缺少字幕索引':'暂不支持该格式'}</p>)}
               {embedded.message&&<p role='status' className='break-words text-xs text-neutral-300'>{embedded.message}</p>}
+              <button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' aria-expanded={subtitleUsageOpen} className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>setSubtitleUsageOpen(v=>!v)}>{subtitleUsageOpen?'收起字幕用量':'字幕用量与缓存'}</button>
+              {subtitleUsageOpen&&<div className='grid gap-1 border-t border-white/15 pt-2 text-xs text-neutral-300'>
+                <p>本片 API 响应/失败：{embedded.usage.api} 次 · 本地命中：{embedded.usage.localHits} 段</p>
+                <p>已报告 Range：{embedded.usage.rangeRequests} 次 · 接收：{(embedded.usage.receivedBytes/1048576).toFixed(2)} MiB</p>
+                <p>请求量：{(embedded.usage.requestedBytes/1048576).toFixed(2)} MiB · 索引命中：{embedded.usage.indexHits} 次</p>
+                <p>原画地址获取：{embedded.usage.urlRefreshes} 次 · 未报告用量：{embedded.usage.unreported} 次</p>
+                <p>本机缓存 7 天，最多 600 段；用量不含取消的请求与其他应用流量。</p>
+                <button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded px-2 py-1 text-left' onClick={()=>{void embedded.clearCache();}}>清理本机字幕缓存</button>
+                <button type='button' disabled={embedded.discovering} data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded px-2 py-1 text-left' onClick={()=>{embedded.clear();void embedded.discover();}}>重新识别字幕</button>
+                {embedded.cacheMessage&&<p role='status'>{embedded.cacheMessage}</p>}
+              </div>}
             </div>}
             {!nativeTracks.length&&source==='quark-personal'&&playback?.label==='TV 原画'&&qualityLines.includes('TV 4k')&&<button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>{switchQuality('TV 4k');closePlayerDialog();}}>试用 4K 线路字幕</button>}
             {selectedSubtitle!==null&&selectedSubtitle>=0&&!subtitleContent&&<p className='text-xs text-neutral-300'>内嵌字幕使用系统渲染；样式取决于设备，延迟仅对外挂字幕生效。</p>}
