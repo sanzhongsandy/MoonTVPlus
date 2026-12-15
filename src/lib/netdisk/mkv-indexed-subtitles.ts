@@ -22,7 +22,8 @@ const MAX_INDEX_BYTES = 1024*1024;
 const MAX_BLOCK_BYTES = 16*1024;
 const MAX_POINTS = 40000;
 export const MKV_WINDOW_SECONDS = 30;
-const MAX_BATCH = 10;
+const MAX_BATCH = 4;
+const FIRST_BLOCK_BYTES = 1024;
 
 export class MkvSubtitleError extends Error {
   constructor(public readonly code:string, message:string) { super(message); this.name='MkvSubtitleError'; }
@@ -193,19 +194,34 @@ function decodeBlock(data:Uint8Array,e:Element,track:MkvTrack,scale:number,entry
   const text=subtitleText(data.subarray(headerEnd,block.end),track.codec);
   return text?{start:entry.time,end:entry.time+duration,text}:null;
 }
-async function readCue(read:ReadRange,index:MkvIndex,track:MkvTrack,entry:Entry):Promise<MkvCue|null>{
+async function readCue(read:ReadRange,index:MkvIndex,track:MkvTrack,entry:Entry,headers:Map<number,Promise<Element>>):Promise<MkvCue|null>{
   const clusterOffset=index.segment+entry.cluster;
   if(!Number.isSafeInteger(clusterOffset)||clusterOffset<0)fail('INDEX_INVALID','MKV Cluster 地址无效');
-  const clusterHeader=await read(clusterOffset,16), cluster=element(clusterHeader,0);
-  if(!cluster||cluster.id!==IDS.CLUSTER)fail('INDEX_INVALID','字幕索引未指向有效 Cluster');
+  let pending=headers.get(clusterOffset);
+  if(!pending){
+    pending=(async()=>{
+      let raw:Uint8Array;
+      try{raw=await read(clusterOffset,16);}catch(e){if(e instanceof MkvSubtitleError||(e as Error)?.name==='MkvSubtitleError')fail((e as MkvSubtitleError).code,'Cluster 头：'+(e as Error).message);throw e;}
+      const cluster=element(raw,0);
+      if(!cluster||cluster.id!==IDS.CLUSTER)fail('INDEX_INVALID','字幕索引未指向有效 Cluster');
+      return cluster;
+    })();
+    headers.set(clusterOffset,pending);
+  }
+  const cluster=await pending;
   const relative=entry.relative??0;
   const limit=cluster.size===null?MAX_BLOCK_BYTES:Math.min(MAX_BLOCK_BYTES,cluster.size-relative);
   if(limit<=0||relative<0)fail('INDEX_INVALID','字幕索引偏移无效');
   const offset=clusterOffset+cluster.start+relative;
-  const data=await read(offset,limit);
+  const readBlock=async(length:number)=>{
+    try{return await read(offset,length);}catch(e){if(e instanceof MkvSubtitleError||(e as Error)?.name==='MkvSubtitleError')fail((e as MkvSubtitleError).code,'字幕块：'+(e as Error).message);throw e;}
+  };
+  let data=await readBlock(entry.relative===null?limit:Math.min(limit,FIRST_BLOCK_BYTES));
   if(entry.relative!==null){
-    const block=element(data,0);
-    if(!block||block.size===null||block.end>data.length)fail('BLOCK_LIMIT','字幕块超过安全读取上限');
+    let block=element(data,0);
+    if(!block||block.size===null||block.end>limit)fail('BLOCK_LIMIT','字幕块超过安全读取上限');
+    if(block.end>data.length){data=await readBlock(block.end);block=element(data,0);}
+    if(!block||block.size===null||block.end>data.length)fail('BLOCK_LIMIT','字幕块不完整');
     return decodeBlock(data,block,track,index.scale,entry);
   }
   // Missing CueRelativePosition: only inspect the first complete block in the Cluster.
@@ -232,9 +248,28 @@ export async function readMkvWindow(read:ReadRange,index:MkvIndex,number:number,
   const batch=relevant.slice(cursor,cursor+MAX_BATCH);
   const cues:MkvCue[]=[];
   let skipped=0;
-  for(let i=0;i<batch.length;i+=3){
-    const found=await Promise.all(batch.slice(i,i+3).map(e=>readCue(read,index,track,e)));
-    for(const cue of found){if(cue){if(cue.end>start&&cue.start<end)cues.push(cue);}else skipped++;}
+  const headers=new Map<number,Promise<Element>>();
+  let processed=0;
+  let retry:{code:string;message:string}|null=null;
+  for(let i=0;i<batch.length;i+=2){
+    const found=await Promise.all(batch.slice(i,i+2).map(async e=>{
+      try{return {cue:await readCue(read,index,track,e,headers),error:null};}
+      catch(error){return {cue:null,error};}
+    }));
+    for(const result of found){
+      if(result.error){
+        const e=result.error as MkvSubtitleError;
+        if(['TIMEOUT','NETWORK','FORBIDDEN','LIMIT'].includes(e.code)){
+          retry={code:e.code,message:e.message};break;
+        }
+        // Structural errors on a single cue should not discard other subtitles.
+        if(!['INDEX_INVALID','BLOCK_LIMIT'].includes(e.code))throw result.error;
+        skipped++;
+      }else if(result.cue){if(result.cue.end>start&&result.cue.start<end)cues.push(result.cue);}
+      else skipped++;
+      processed++;
+    }
+    if(retry)break;
   }
-  return {cues,nextCursor:cursor+batch.length<relevant.length?cursor+batch.length:null,skipped};
+  return {cues,nextCursor:cursor+processed<relevant.length?cursor+processed:null,skipped,retry};
 }

@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MkvCue, MkvTrack } from '@/lib/netdisk/mkv-indexed-subtitles';
 
 const WINDOW=30;
-const MAX_PAGES=6;
-type WindowData={cues:MkvCue[];skipped:number;truncated:boolean};
+const MAX_PAGES=26;
+const MAX_RETRIES=2;
+type WindowData={cues:MkvCue[];skipped:number;truncated:boolean;cursor:number|null;complete:boolean};
 type TrackState={id:string;tracks:MkvTrack[]|null;loading:boolean;message:string};
 type Selection={id:string;track:number;nonce:number};
 const emptyVtt='WEBVTT\n\n';
@@ -29,7 +30,7 @@ function toVtt(cues:MkvCue[]){
 async function requestJson(url:string,signal:AbortSignal){
   const response=await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
   const data=await response.json();
-  if(!response.ok)throw Error(data.error||'内嵌字幕接口暂不可用');
+  if(!response.ok){const error=new Error(data.error||'内嵌字幕接口暂不可用') as Error & {code?:string};error.code=data.code||((response.status>=500||response.status===429)?'NETWORK':'HTTP');throw error;}
   return data;
 }
 export function quarkMkvTrackLabel(track:MkvTrack){
@@ -62,7 +63,7 @@ export function useQuarkEmbeddedSubtitles(id:string|null,autoDiscover:boolean,cu
     const controller=new AbortController();discoverRef.current=controller;
     const seq=generation.current;
     setDiscovery({id,tracks:null,loading:true,message:'正在读取 MKV 字幕轨道…'});
-    const timer=setTimeout(()=>controller.abort(),25000);
+    const timer=setTimeout(()=>controller.abort(),40000);
     try{
       const data=await requestJson(api+'action=subtitle-tracks&id='+encodeURIComponent(id),controller.signal);
       if(!Array.isArray(data.tracks)||data.windowSeconds!==WINDOW)throw Error('字幕索引接口版本不匹配');
@@ -97,40 +98,59 @@ export function useQuarkEmbeddedSubtitles(id:string|null,autoDiscover:boolean,cu
       }
       setContent(toVtt(all));
       const data=windows.current.get(windowNumber);
-      if(data)setPlayMessage(data.truncated?'当前片段字幕达到分页上限':data.skipped?'部分字幕块无法读取':'内嵌字幕 · 独立渲染');
+      if(data)setPlayMessage(data.truncated?'当前片段字幕达到分页上限':!data.complete?'正在补充字幕…':data.skipped?'部分字幕块无法读取':'内嵌字幕 · 独立渲染');
     };
     const load=async(w:number)=>{
-      if(windows.current.has(w))return;
-      const cues:MkvCue[]=[];let cursor=0,skipped=0,truncated=false;
-      for(let page=0;page<MAX_PAGES;page++){
+      let saved=windows.current.get(w);
+      if(saved?.complete)return;
+      const cues:MkvCue[]=saved?.cues.slice()||[];
+      let cursor=saved?.cursor??0,skipped=saved?.skipped||0,attempt=0;
+      const save=(next:number|null,complete:boolean,truncated=false)=>{
+        if(!active)return;
+        windows.current.set(w,{cues:cues.slice(),skipped,truncated,cursor:next,complete});
+        if(windows.current.size>8){
+          const keys=Array.from(windows.current.keys()).sort((a,b)=>Math.abs(b-windowNumber)-Math.abs(a-windowNumber));
+          for(const key of keys.slice(0,windows.current.size-8))windows.current.delete(key);
+        }
+        publish();
+      };
+      for(let page=0;page<MAX_PAGES&&active;page++){
         const url=api+'action=subtitle-window&id='+encodeURIComponent(selected.id)+'&track='+selected.track+'&window='+w+'&cursor='+cursor;
-        const data=await requestJson(url,controller.signal);
+        let data;
+        try{
+          data=await requestJson(url,controller.signal);
+        }catch(error){
+          if(!active||controller.signal.aborted)throw error;
+          const code=(error as {code?:string})?.code;
+          if(code&&!['TIMEOUT','NETWORK','FORBIDDEN','LIMIT'].includes(code))throw error;
+          if(++attempt>MAX_RETRIES)throw error;
+          await new Promise(resolve=>setTimeout(resolve,attempt*650));
+          continue;
+        }
         if(!active)return;
         if(!Array.isArray(data.cues))throw Error('字幕片段返回无效');
+        const next=data.nextCursor;
+        if(next!==null&&(!Number.isInteger(next)||next<cursor||next>100||(next===cursor&&!data.retry)))throw Error('字幕片段分页无效');
         cues.push(...data.cues);skipped+=Number(data.skipped)||0;
-        if(data.nextCursor===null)break;
-        if(!Number.isInteger(data.nextCursor)||data.nextCursor<=cursor||data.nextCursor>100)throw Error('字幕片段分页无效');
-        cursor=data.nextCursor;
-        if(page===MAX_PAGES-1)truncated=true;
+        save(next,next===null);
+        if(next===null)return;
+        if(next>cursor){cursor=next;attempt=0;}
+        if(data.retry){
+          if(++attempt>MAX_RETRIES)throw Error(data.retry.message||'原画字幕读取超时');
+          await new Promise(resolve=>setTimeout(resolve,attempt*650));
+        }
       }
-      if(!active)return;
-      windows.current.set(w,{cues,skipped,truncated});
-      // Keep at most eight nearby windows; no persistent movie or subtitle cache.
-      if(windows.current.size>8) {
-        const keys=Array.from(windows.current.keys()).sort((a,b)=>Math.abs(b-windowNumber)-Math.abs(a-windowNumber));
-        for(const key of keys.slice(0,windows.current.size-8))windows.current.delete(key);
-      }
-      publish();
+      if(active)save(cursor,false,true);
     };
     publish();
-    if(!windows.current.has(windowNumber))setPlayMessage('正在读取当前播放位置的字幕…');
-    const timer=setTimeout(()=>controller.abort(),70000);
+    if(!windows.current.get(windowNumber)?.complete)setPlayMessage('正在读取当前播放位置的字幕…');
+    const timer=setTimeout(()=>controller.abort(),100000);
     void (async()=>{
       try{
         await load(windowNumber);
-        if(active)await load(windowNumber+1);
+        if(active&&windows.current.get(windowNumber)?.complete)await load(windowNumber+1);
       }catch(error){
-        if(active&&!windows.current.has(windowNumber))setPlayMessage(controller.signal.aborted?'字幕读取超时，请重新选择轨道':error instanceof Error?error.message:'字幕读取失败');
+        if(active&&!windows.current.get(windowNumber)?.complete)setPlayMessage(controller.signal.aborted?'字幕读取超时，请重新选择轨道':error instanceof Error?error.message:'字幕读取失败');
       }finally{clearTimeout(timer);}
     })();
     return()=>{active=false;controller.abort();clearTimeout(timer);};

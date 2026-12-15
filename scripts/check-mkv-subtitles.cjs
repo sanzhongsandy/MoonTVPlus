@@ -27,6 +27,27 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'samtv-mkv-'));
     assert.deepEqual(b.cues.map(x=>[x.start,x.end,x.text]),[[29,32,'跨段字幕'],[34,37,'第二段']]);
     assert.equal(a.skipped+b.skipped,0);assert.equal(a.nextCursor,null);assert.equal(b.nextCursor,null);
     assert(bytes<file.length);console.log(codec,'PASS',{bytes,requests,fileSize:file.length});
+    // A transient failure on the second cue must preserve the first and resume at its cursor.
+    const {MkvSubtitleError}=require(js);
+    const entries=index.entries.get(track.number);
+    const second=entries[1];
+    let failed=false;
+    const flaky=async(offset,length)=>{
+      if(!failed&&offset===index.segment+second.cluster&&second.cluster!==entries[0].cluster){
+        failed=true;throw new MkvSubtitleError('TIMEOUT','simulated transient Range timeout');
+      }
+      return file.subarray(offset,offset+length);
+    };
+    if(second.cluster!==entries[0].cluster){
+      const partial=await readMkvWindow(flaky,index,track.number,0,0);
+      assert.equal(partial.retry?.code,'TIMEOUT');
+      assert.equal(partial.nextCursor,1);
+      assert.equal(partial.cues[0].text,'中文字幕测试');
+      const resumed=await readMkvWindow(read,index,track.number,0,partial.nextCursor);
+      assert.equal(resumed.retry,null);
+      assert.equal(resumed.cues[0].text,'跨段字幕');
+      console.log(codec,'partial retry/resume PASS');
+    }
   }
   await assert.rejects(()=>inspectMkv(async()=>new Uint8Array([0,1,2,3])),e=>e.code==='NOT_MKV');
   console.log('Invalid container rejection PASS');

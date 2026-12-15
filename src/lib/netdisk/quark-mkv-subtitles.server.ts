@@ -4,7 +4,7 @@ import { inspectMkv, readMkvWindow, MkvSubtitleError, MKV_WINDOW_SECONDS, type M
 
 const MAX_REQUESTS=32;
 type ReadBudget={requests:number;bytes:number;deadline:number};
-function newBudget():ReadBudget{return {requests:0,bytes:0,deadline:Date.now()+18000};}
+function newBudget():ReadBudget{return {requests:0,bytes:0,deadline:Date.now()+28000};}
 const MAX_BYTES=2*1024*1024;
 const CACHE_TTL=5*60*1000;
 const MAX_CACHE=4;
@@ -30,7 +30,8 @@ function boundedReader(link:string,knownTotal=0,budget=newBudget()){
     const remaining=budget.deadline-Date.now();
     if(remaining<=0)fail('TIMEOUT','字幕读取超时，请重试');
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),Math.min(remaining,6000));
+    const timer=setTimeout(()=>controller.abort(),Math.min(remaining,12000));
+    let phase='响应头';
     try{
       const response=await fetch(link,{headers:{Range:'bytes='+offset+'-'+end},redirect:'manual',signal:controller.signal,cache:'no-store'});
       const range=/^bytes (\d+)-(\d+)\/(\d+)$/i.exec(response.headers.get('content-range')||'');
@@ -48,8 +49,9 @@ function boundedReader(link:string,knownTotal=0,budget=newBudget()){
       total=foundTotal;
       const output=new Uint8Array(actual),reader=response.body.getReader();
       let count=0;
+      phase='响应内容';
       try{
-        while(true){
+        while(count<actual){
           const chunk=await reader.read();
           if(chunk.done)break;
           if(count+chunk.value.byteLength>actual)fail('RANGE','分段响应超出声明长度');
@@ -60,7 +62,7 @@ function boundedReader(link:string,knownTotal=0,budget=newBudget()){
       return output;
     }catch(error){
       if(error instanceof MkvSubtitleError||((error as Error|undefined)?.name==='MkvSubtitleError'))throw error;
-      fail(controller.signal.aborted?'TIMEOUT':'NETWORK',controller.signal.aborted?'原画分段读取超时':'原画分段读取失败');
+      fail(controller.signal.aborted?'TIMEOUT':'NETWORK',controller.signal.aborted?'原画分段读取超时（'+phase+'）':'原画分段读取失败（'+phase+'）');
     }finally{clearTimeout(timer);}
   };
   return {read,total:()=>total};
@@ -87,7 +89,9 @@ export async function getQuarkMkvWindow(scope:string,id:string,track:number,wind
   const budget=newBudget();
   const data=await indexFor(scope,id,budget);
   try{
-    return await readMkvWindow(boundedReader(data.url,data.total,budget).read,data.index,track,window,cursor);
+    const result=await readMkvWindow(boundedReader(data.url,data.total,budget).read,data.index,track,window,cursor);
+    if(result.retry?.code==='FORBIDDEN')cache.delete(key(scope,id));
+    return result;
   }catch(error){
     // Renew an expired provider URL on the next explicit/window request.
     if((error as {code?:string})?.code==='FORBIDDEN')cache.delete(key(scope,id));
