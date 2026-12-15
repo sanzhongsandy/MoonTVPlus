@@ -50,6 +50,7 @@ export default function TVNativeVideo({
   subtitleContent,
   selectedSubtitle,
   subtitleStyle,
+  subtitleScreenAligned,
   onSubtitleTracks,
   onError: onPlaybackError,
   onPlayingChange,
@@ -71,6 +72,7 @@ export default function TVNativeVideo({
   subtitleContent?: string;
   selectedSubtitle?: number | null;
   subtitleStyle?: TVSubtitleStyle;
+  subtitleScreenAligned?: boolean;
   onSubtitleTracks?: (tracks: TVSubtitleTrack[]) => void;
   onError?: (message?: string, startupFailure?: boolean) => void;
   onPlayingChange?: (playing: boolean) => void;
@@ -583,7 +585,7 @@ export default function TVNativeVideo({
         aria-label={title || 'TV 视频播放器'}
       >
       </video>
-      <TVSubtitleOverlay videoRef={videoRef} content={subtitleContent} selected={selectedSubtitle} style={subtitleStyle} onTracks={onSubtitleTracks} />
+      <TVSubtitleOverlay videoRef={videoRef} content={subtitleContent} selected={selectedSubtitle} style={subtitleStyle} onTracks={onSubtitleTracks} screenAligned={subtitleScreenAligned} />
       {loading && poster && <div aria-hidden='true' className='pointer-events-none absolute inset-0 bg-black'><img src={poster} alt='' className='h-full w-full object-cover' /></div>}
       {!pausedByUser && !error && (loading || buffering) && (
         <div
