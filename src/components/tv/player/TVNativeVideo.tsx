@@ -3,6 +3,7 @@
 import BrandLoader from '@/components/BrandLoader';
 
 import { Pause } from 'lucide-react';
+import TVSubtitleOverlay, { type TVSubtitleStyle, type TVSubtitleTrack } from './TVSubtitleOverlay';
 import { getTVMediaAction } from '@/lib/tv-remote-core';
 import { getCompatibleNativeHlsUrl, getTVHlsJsPlaybackUrl } from '@/lib/native-hls-compat';
 import { useEffect, useRef, useState } from 'react';
@@ -46,7 +47,10 @@ export default function TVNativeVideo({
   title,
   onTime,
   onEnded,
-  subtitleUrl,
+  subtitleContent,
+  selectedSubtitle,
+  subtitleStyle,
+  onSubtitleTracks,
   onError: onPlaybackError,
   onPlayingChange,
   onBufferingChange,
@@ -64,7 +68,10 @@ export default function TVNativeVideo({
   title?: string;
   onTime?: (current: number, duration: number) => void;
   onEnded?: () => void;
-  subtitleUrl?: string;
+  subtitleContent?: string;
+  selectedSubtitle?: number | null;
+  subtitleStyle?: TVSubtitleStyle;
+  onSubtitleTracks?: (tracks: TVSubtitleTrack[]) => void;
   onError?: (message?: string, startupFailure?: boolean) => void;
   onPlayingChange?: (playing: boolean) => void;
   onBufferingChange?: (buffering: boolean) => void;
@@ -514,11 +521,6 @@ export default function TVNativeVideo({
     const video = videoRef.current;
     if (video) video.playbackRate = playbackRate;
   }, [playbackRate]);
-  useEffect(()=>{
-    const video=videoRef.current;if(!video||!subtitleUrl)return;
-    const show=()=>{const track=video.querySelector('track')?.track;if(track){for(let i=0;i<video.textTracks.length;i++)video.textTracks[i].mode=video.textTracks[i]===track?'showing':'disabled';}};
-    show();video.addEventListener('loadedmetadata',show);return()=>video.removeEventListener('loadedmetadata',show);
-  },[subtitleUrl]);
 
   const mediaAction = (action: 'play' | 'pause' | 'toggle') => {
     const video = videoRef.current;
@@ -580,8 +582,8 @@ export default function TVNativeVideo({
         onEnded={onEnded}
         aria-label={title || 'TV 视频播放器'}
       >
-        {subtitleUrl&&<track key={subtitleUrl} src={subtitleUrl} kind='subtitles' label='外置字幕' default/>}
       </video>
+      <TVSubtitleOverlay videoRef={videoRef} content={subtitleContent} selected={selectedSubtitle} style={subtitleStyle} onTracks={onSubtitleTracks} />
       {loading && poster && <div aria-hidden='true' className='pointer-events-none absolute inset-0 bg-black'><img src={poster} alt='' className='h-full w-full object-cover' /></div>}
       {!pausedByUser && !error && (loading || buffering) && (
         <div
