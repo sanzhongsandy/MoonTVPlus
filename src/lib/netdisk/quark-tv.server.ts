@@ -247,6 +247,13 @@ function validLink(value:unknown):value is string {
   if(typeof value!=='string')return false;
   try {const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}
 }
+// Issue only an authenticated original-file URL, without querying transcoded alternatives.
+export async function getQuarkTVOriginalLink(id:string):Promise<string>{
+  const data=await request('/file',{group_by:'source',fid:id,resolution:'low,normal,high,super,2k,4k',support:'dolby_vision',method:'download'}) as {download_url?:string}|undefined;
+  const link=data?.download_url;
+  if(!validLink(link))throw Error('TV_SUBTITLE_UNAVAILABLE');
+  return link;
+}
 export async function getQuarkTVLinks(id:string) {
   const base={group_by:'source',fid:id,resolution:'low,normal,high,super,2k,4k',support:'dolby_vision'};
   const candidates:Array<{url:string;mediaType:'file'|'hls';label:string}>=[];
