@@ -1,3 +1,5 @@
+import { hasReachedCredits } from './play-record-completion';
+
 const EPISODE_PROGRESS_PREFIX = 'moontv_episode_progress:';
 const EPISODE_PROGRESS_MAX_SHOWS = 20;
 const EPISODE_PROGRESS_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 120;
@@ -277,7 +279,7 @@ export function loadLocalEpisodeProgress(
     return null;
   }
 
-  return Number.isFinite(record.playTime) && record.playTime > 1
+  return Number.isFinite(record.playTime) && record.playTime > 1 && !hasReachedCredits(record.playTime, record.totalTime)
     ? Math.floor(record.playTime)
     : null;
 }

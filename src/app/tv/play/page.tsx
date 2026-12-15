@@ -34,6 +34,7 @@ import {
 } from 'react';
 
 import { isAnimeCategoryText } from '@/lib/anime-keyword-expr';
+import { hasReachedCredits, RESUME_COMPLETION_RATIO } from '@/lib/play-record-completion';
 import {
   type PlayRecord,
   generateStorageKey,
@@ -447,6 +448,7 @@ function TVPlayClient() {
     index: number;
     playTime: number;
     totalTime: number;
+    completed: boolean;
     line?: string;
   } | null>(null);
 
@@ -705,6 +707,10 @@ function TVPlayClient() {
       const next = { current, duration };
       timeRef.current = next;
       setTime(next);
+      if (detail && startedPlaybackRef.current && episodeIndex + 1 === (detail.episodes?.length || 1) && hasReachedCredits(current, duration)) {
+        const last = lastSavedRef.current;
+        if (!last?.completed || last.source !== detail.source || last.id !== detail.id || last.index !== episodeIndex + 1) flushProgressRef.current?.();
+      }
 
       if (!skipConfig?.enable || !duration) return;
       const video = document.querySelector<HTMLVideoElement>(
@@ -745,7 +751,8 @@ function TVPlayClient() {
     if (loading || !detail) return;
     const line = getActiveTVBoxBridgeLine(detail)?.name;
     const saveProgress = (force = false) => {
-      const playTime = Number.isFinite(timeRef.current.current)
+      const completed = episodeIndex + 1 === (detail.episodes?.length || 1) && hasReachedCredits(timeRef.current.current, timeRef.current.duration);
+      let playTime = Number.isFinite(timeRef.current.current)
         ? Math.floor(timeRef.current.current || 0)
         : 0;
       const totalTime = Number.isFinite(timeRef.current.duration)
@@ -754,14 +761,17 @@ function TVPlayClient() {
 
       // 参考 /play：无有效进度时不保存；同一秒/同一集重复触发不保存，避免网络里刷 /api/playrecords。
       if (!startedPlaybackRef.current || playTime <= 0 || totalTime <= 0) return;
+      if (completed) playTime = Math.max(playTime, Math.ceil(totalTime * RESUME_COMPLETION_RATIO));
 
       const last = lastSavedRef.current;
+      if (completed && last?.completed && last.source === detail.source && last.id === detail.id && last.index === episodeIndex + 1) return;
       if (
         last &&
         last.source === detail.source &&
         last.id === detail.id &&
         last.index === episodeIndex + 1 &&
         last.line === line &&
+        last.completed === completed &&
         (last.playTime === playTime || (!force && Math.abs(last.playTime-playTime)<5)) &&
         last.totalTime === totalTime
       ) {
@@ -774,6 +784,7 @@ function TVPlayClient() {
         index: episodeIndex + 1,
         playTime,
         totalTime,
+        completed,
         line,
       };
 
@@ -1575,7 +1586,7 @@ function TVPlayClient() {
               />
               选集
             </button>}
-            {detail.source==='quark-personal'&&<button type='button' data-tv-player-control data-tv-player-dialog-trigger='quality' onClick={event=>openPlayerDialog('quality',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg font-medium'>画质{playback?.label?' · '+qualityName(playback.label):''}</button>}
+            {detail.source==='quark-personal'&&<button type='button' data-tv-player-control data-tv-player-dialog-trigger='quality' onClick={event=>openPlayerDialog('quality',event.currentTarget)} aria-label={'画质：'+qualityName(playback?.label||preferredQuality||'TV 原画')} className='tv-focusable w-[3.5em] shrink-0 rounded-lg text-center font-medium whitespace-nowrap'>{qualityName(playback?.label||preferredQuality||'TV 原画')}</button>}
             <button type='button' data-tv-player-control data-tv-player-dialog-trigger='subtitles' onClick={event=>openPlayerDialog('subtitles',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg font-medium'>字幕</button>
             <button type='button' data-tv-player-control data-tv-player-dialog-trigger='audio' onClick={event=>openPlayerDialog('audio',event.currentTarget)} className='tv-focusable shrink-0 rounded-lg font-medium'>声轨</button>
             {detail.source==='quark-personal'&&<button type='button' data-tv-player-control aria-pressed={autoNext} onClick={()=>{const next=!autoNext;setAutoNext(next);saveTVQuarkAutoNext(next);}} className='tv-focusable shrink-0 rounded-lg font-medium'>连播 · {autoNext?'开':'关'}</button>}
