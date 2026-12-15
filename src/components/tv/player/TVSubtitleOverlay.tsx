@@ -10,7 +10,7 @@ type Cue = { start: number; end: number; text: string };
 export function cleanSubtitleText(text: string): string {
   return text.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
     .replace(/\{\\[^}]*\}/g, '').replace(/&(?:amp|lt|gt|quot|apos|nbsp);/g, s =>
-      ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&nbsp;': ' ' }[s] || s));
+      (({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&nbsp;': ' ' } as Record<string,string>)[s] || s));
 }
 
 function timestamp(value: string): number {
