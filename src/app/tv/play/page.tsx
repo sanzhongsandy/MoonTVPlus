@@ -360,11 +360,13 @@ function TVPlayClient() {
   const [subtitleFolderError,setSubtitleFolderError]=useState('');
   const [subtitleProbe,setSubtitleProbe]=useState('');
   useEffect(()=>{
-    setIsWebOS(/web[o0]s|netcast|LG Browser/i.test(navigator.userAgent));
+    const tv=/web[o0]s|netcast|LG Browser/i.test(navigator.userAgent);
+    setIsWebOS(tv);
+    if(tv)setSubtitleStyle({...DEFAULT_TV_SUBTITLE_STYLE,bottom:2});
     try {
       const raw=JSON.parse(localStorage.getItem('samtv-tv-subtitle-style')||'null');
       if(raw&&typeof raw.size==='number'&&typeof raw.bottom==='number'&&typeof raw.delay==='number'){
-        setSubtitleStyle({size:Math.min(180,Math.max(60,raw.size)),bottom:Math.min(25,Math.max(2,raw.bottom)),delay:Math.min(30,Math.max(-30,raw.delay))});
+        setSubtitleStyle({size:Math.min(180,Math.max(60,raw.size)),bottom:Math.min(25,Math.max(tv?0:2,raw.bottom)),delay:Math.min(30,Math.max(-30,raw.delay))});
       }
     } catch { /* optional preferences */ }
   },[]);
@@ -1402,6 +1404,7 @@ function TVPlayClient() {
           subtitleContent={embedded.selected!==null?embedded.content:subtitleContent}
           selectedSubtitle={embedded.selected!==null?null:selectedSubtitle}
           subtitleStyle={subtitleStyle}
+          subtitleScreenAligned={isWebOS}
           onSubtitleTracks={setNativeTracks}
           command={toggleCommand}
           startTime={startTime}
@@ -1716,13 +1719,13 @@ function TVPlayClient() {
             </div>}
             {!isWebOS&&<input aria-label='导入本地字幕' data-tv-player-control data-tv-episode-focus-group='episodes' type='file' accept='.srt,.vtt' className='tv-focusable block max-w-full text-sm' onChange={e=>{const file=e.target.files?.[0];if(file)void loadSubtitle(async()=>{if(file.size>1048576)throw Error('字幕文件不能超过 1 MB');return {name:file.name,text:await file.text()};});e.target.value='';}}/>}
             <div className='grid gap-1 border-t border-white/15 pt-2'>
-              {([{key:'size',label:'字幕大小',unit:'%',step:10,min:60,max:180},{key:'bottom',label:'字幕高度',unit:'%',step:1,min:2,max:25},{key:'delay',label:'字幕延迟',unit:'s',step:.5,min:-30,max:30}] as const).map(setting=><div key={setting.key} className='flex items-center justify-between gap-2 text-sm'>
+              {([{key:'size',label:'字幕大小',unit:'%',step:10,min:60,max:180},{key:'bottom',label:'字幕高度',unit:'%',step:1,min:isWebOS?0:2,max:25},{key:'delay',label:'字幕延迟',unit:'s',step:.5,min:-30,max:30}] as const).map(setting=><div key={setting.key} className='flex items-center justify-between gap-2 text-sm'>
                 <span className='min-w-0 whitespace-nowrap'>{setting.label} {subtitleStyle[setting.key]}{setting.unit}</span>
                 <div className='flex gap-1'>
                   {[-1,1].map(direction=><button key={direction} type='button' aria-label={setting.label+(direction<0?'减少':'增加')} data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable min-w-8 rounded px-2 py-1' onClick={()=>changeSubtitleStyle({...subtitleStyle,[setting.key]:Math.min(setting.max,Math.max(setting.min,subtitleStyle[setting.key]+direction*setting.step))})}>{direction<0?'−':'+'}</button>)}
                 </div>
               </div>)}
-              <button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>changeSubtitleStyle(DEFAULT_TV_SUBTITLE_STYLE)}>恢复字幕默认设置</button>
+              <button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>changeSubtitleStyle(isWebOS?{...DEFAULT_TV_SUBTITLE_STYLE,bottom:2}:DEFAULT_TV_SUBTITLE_STYLE)}>恢复字幕默认设置</button>
               {source==='quark-personal'&&!nativeTracks.length&&playback?.label==='TV 原画'&&<button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>void probeSubtitleRange()}>检测原画内嵌字幕兼容性</button>}
               {subtitleProbe&&<p role='status' className='break-words text-sm'>{subtitleProbe}</p>}
             </div>
