@@ -450,8 +450,8 @@ function TVPlayClient() {
   const id = searchParams.get('id');
   const folder=searchParams.get('folder');
   useEffect(()=>{let active=true;setFolderMedia(null);if(source==='quark-personal'&&folder)void quarkFolderMedia(folder).then(data=>{if(active)setFolderMedia(data);}).catch(()=>{});return()=>{active=false;};},[source,folder]);
-  useEffect(()=>{subtitleRequest.current++;setSubtitleContent(undefined);setSubtitleMessage('');setNativeTracks([]);setSelectedSubtitle(null);setSubtitleBrowse(null);return()=>{subtitleRequest.current++;};},[id,episodeIndex]);
-  useEffect(()=>{setNativeTracks([]);setSelectedSubtitle(null);setSubtitleProbe('');},[videoUrl,retryNonce]);
+  useEffect(()=>{subtitleRequest.current++;setSubtitleContent(undefined);setSubtitleMessage('');setSelectedSubtitle(null);setSubtitleBrowse(null);return()=>{subtitleRequest.current++;};},[id,episodeIndex]);
+  useEffect(()=>{if(!videoUrl)setNativeTracks([]);setSelectedSubtitle(null);setSubtitleProbe('');},[videoUrl,retryNonce]);
   useEffect(()=>{
     setAudioTracks([]);
     if(!showEpisodes||activeDialog!=='audio'||!videoUrl)return;
@@ -668,6 +668,7 @@ function TVPlayClient() {
     try{
       const response=await fetch(videoUrl,{headers:{Range:'bytes=0-65535'},credentials:'omit',cache:'no-store',signal:controller.signal});
       const range=response.headers.get('content-range');
+      if(response.body)void response.body.cancel().catch(()=>{});
       controller.abort();
       setSubtitleProbe(response.status===206?(range?'原画跨域 Range 可读，可进一步验证容器字幕解析。':'Range 206，但浏览器未开放 Content-Range。'):'原画 Range 不可用（HTTP '+response.status+'）');
     }catch{setSubtitleProbe('原画跨域 Range 不可读或超时；暂用外挂字幕。');}
@@ -1682,7 +1683,7 @@ function TVPlayClient() {
           {activeDialog==='subtitles'&&<div className='grid grid-cols-1 gap-1'>
             <div className='grid grid-cols-1 gap-2'><button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg bg-transparent px-2 py-1 text-left text-sm [&>span]:min-w-0 [&>span]:break-words' aria-pressed={selectedSubtitle===-1&&!subtitleContent} onClick={()=>{chooseNativeSubtitle(-1);closePlayerDialog();}}><span>关闭字幕</span>{selectedSubtitle===-1&&!subtitleContent&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>{nativeTracks.map(track=><button key={track.index} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable flex min-h-8 items-center justify-between gap-2 rounded-lg bg-transparent px-2 py-1 text-left text-sm [&>span]:min-w-0 [&>span]:break-words' aria-pressed={selectedSubtitle===track.index&&!subtitleContent} onClick={()=>{chooseNativeSubtitle(track.index);closePlayerDialog();}}><span>{track.label}</span>{selectedSubtitle===track.index&&!subtitleContent&&<Check className='h-4 w-4 shrink-0' aria-hidden='true'/>}</button>)}</div>
             {!nativeTracks.length&&<p className='text-sm text-neutral-200'>设备未提供内嵌字幕轨道，可加载外挂字幕。</p>}
-            {folderMedia&&folder&&matchingQuarkSubtitles(folderMedia.files[folderIndex]?.name||'',folderMedia.subtitles).map(sub=><button key={sub.id} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable block max-w-full break-all rounded-lg bg-transparent px-2 py-1 text-left' onClick={()=>loadQuarkSubtitle(sub,folder)}>{sub.name}</button>)}
+            {folderMedia&&folder&&matchingQuarkSubtitles(folderMedia.files[folderIndex]?.name||'\u0000',folderMedia.subtitles).map(sub=><button key={sub.id} type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable block max-w-full break-all rounded-lg bg-transparent px-2 py-1 text-left' onClick={()=>loadQuarkSubtitle(sub,folder)}>{sub.name}</button>)}
             {source==='quark-personal'&&!subtitleBrowse&&<button type='button' data-tv-player-control data-tv-episode-focus-group='episodes' className='tv-focusable rounded-lg px-2 py-1 text-left' onClick={()=>setSubtitleBrowse({path:[{id:folder||'0',name:folder?'影片目录':'夸克网盘'}],page:1})}>从夸克加载字幕</button>}
             {subtitleBrowse&&<div className='grid gap-1 border-t border-white/15 pt-2'>
               <p className='break-all text-sm text-neutral-300'>{subtitleBrowse.path.map(x=>x.name).join(' / ')}</p>
