@@ -47,18 +47,26 @@ function isSubtitle(track: TextTrack): boolean {
   return track.kind === 'subtitles' || track.kind === 'captions';
 }
 
-function nativeText(track: TextTrack, time: number, delay: number): string {
-  const cues = delay === 0 ? track.activeCues : track.cues;
-  if (!cues) return '';
-  const lines: string[] = [];
-  for (let i = 0; i < cues.length; i++) {
-    const cue = cues[i] as TextTrackCue & { text?: string };
-    if (typeof cue.text === 'string' && (delay === 0 || (cue.startTime <= time && time < cue.endTime))) {
-      const text = cleanSubtitleText(cue.text).trim();
-      if (text) lines.push(text);
+// Some WebKit in-band tracks expose opaque native cues rather than VTTCue.text.
+ // Never suppress a native track merely because its cue payload is inaccessible.
+function normalizeNativeCues(track: TextTrack, bottom: number) {
+  try {
+    const cues = track.activeCues;
+    if (!cues) return;
+    for (let i=0; i<cues.length; i++) {
+      const cue = cues[i] as VTTCue;
+      if (typeof cue.text !== 'string' || !('position' in cue)) continue;
+      try {
+        if (cue.align !== 'center') cue.align = 'center';
+        if (cue.position !== 50) cue.position = 50;
+        if (cue.positionAlign !== 'center') cue.positionAlign = 'center';
+        if (cue.size !== 90) cue.size = 90;
+        if (cue.snapToLines) cue.snapToLines = false;
+        if (cue.line !== 100-bottom) cue.line = 100-bottom;
+        if (cue.lineAlign !== 'end') cue.lineAlign = 'end';
+      } catch { /* Native read-only cue: leave the system renderer in control. */ }
     }
-  }
-  return lines.join('\n');
+  } catch { /* Some native media pipelines do not expose cues at all. */ }
 }
 
 export default function TVSubtitleOverlay({ videoRef, content, selected, style, onTracks }: {
@@ -114,7 +122,8 @@ export default function TVSubtitleOverlay({ videoRef, content, selected, style, 
       if (disposed) return;
       const time = video.currentTime - delay;
       try {
-        setText(content ? subtitleAt(external, time) : activeTrack ? nativeText(activeTrack, time, delay) : '');
+        setText(content ? subtitleAt(external, time) : '');
+        if (!content && activeTrack) normalizeNativeCues(activeTrack, bottom);
       } catch { setText(''); }
     };
     const sync = () => {
@@ -137,7 +146,7 @@ export default function TVSubtitleOverlay({ videoRef, content, selected, style, 
         for (let i=0; list && i<list.length; i++) {
           const track = list[i];
           if (!isSubtitle(track)) continue;
-          const mode = track === activeTrack ? 'hidden' : 'disabled';
+          const mode = track === activeTrack ? 'showing' : 'disabled';
           if (track.mode !== mode) track.mode = mode;
         }
         const key = JSON.stringify(tracks);
@@ -162,19 +171,22 @@ export default function TVSubtitleOverlay({ videoRef, content, selected, style, 
       list?.removeEventListener?.('removetrack', sync);
       activeTrack?.removeEventListener?.('cuechange', updateText);
     };
-  }, [videoRef, content, selected, external, delay, onTracks]);
+  }, [videoRef, content, selected, external, delay, bottom, onTracks]);
 
-  if (!text || !area.height) return null;
+  const fontSize = Math.max(14, Math.round(area.height * 0.052 * size / 100));
   return (
-    <div aria-hidden='true' style={{ position:'absolute', left:area.left, top:area.top,
+    <>
+    {!content && area.height > 0 && <style>{`[data-tv-player-root] video::cue { font-size: ${fontSize}px !important; color: white; text-align: center; }`}</style>}
+    {text && area.height > 0 && <div aria-hidden='true' style={{ position:'absolute', left:area.left, top:area.top,
       width:area.width, height:area.height, pointerEvents:'none', zIndex:2, overflow:'hidden' }}>
       <div style={{ position:'absolute', left:'5%', right:'5%', bottom:bottom+'%', textAlign:'center',
         color:'#fff', fontFamily:'Arial, sans-serif', fontWeight:500, lineHeight:1.35,
-        fontSize:Math.max(14,Math.round(area.height*0.052*size/100)),
+        fontSize,
         whiteSpace:'pre-line', overflowWrap:'break-word', unicodeBidi:'plaintext',
         textShadow:'0 2px 3px #000, 1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000' }}>
         {text}
       </div>
-    </div>
+    </div>}
+    </>
   );
 }
