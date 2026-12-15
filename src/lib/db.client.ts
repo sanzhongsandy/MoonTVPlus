@@ -16,6 +16,7 @@
 
 import { getAuthInfoFromBrowserCookie, clearAuthCookie } from './auth';
 import { normalizeEpisodeFilterConfig } from './episode-filter';
+import { filterUnfinishedPlayRecords, isFinishedPlayRecord } from './play-record-completion';
 import { MangaReadRecord, MangaShelfItem } from './manga.types';
 import {
   filterRecordsBySpecialSourceContext,
@@ -55,6 +56,36 @@ export interface PlayRecord {
   is_duanju?: boolean;
   /** 线路（仅 tvbox 这类多线路源写入）：下次播放同一视频从这条线路续播 */
   line?: string;
+}
+
+// Suppress stale resume data from in-flight reads after a completion write.
+const completionMarks = new Map<string, { saveTime: number; expires: number }>();
+const playRecordWriteQueues = new Map<string, Promise<void>>();
+const completionKey = (owner: string, key: string) => owner + '\u0000' + key;
+function visibleResumeRecords(records: Record<string, PlayRecord>, owner?: string): Record<string, PlayRecord> {
+  const result = filterUnfinishedPlayRecords(records);
+  const now = Date.now();
+  completionMarks.forEach((mark, key) => {
+    if (mark.expires <= now) completionMarks.delete(key);
+  });
+  if (owner) {
+    Object.keys(result).forEach(key => {
+      const mark = completionMarks.get(completionKey(owner, key));
+      if (mark && result[key].save_time <= mark.saveTime) delete result[key];
+    });
+  }
+  return result;
+}
+function queuePlayRecordWrite(owner: string, key: string, task: () => Promise<void>): Promise<void> {
+  const queueKey = completionKey(owner, key);
+  const previous = playRecordWriteQueues.get(queueKey) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  playRecordWriteQueues.set(queueKey, next);
+  const cleanup = () => {
+    if (playRecordWriteQueues.get(queueKey) === next) playRecordWriteQueues.delete(queueKey);
+  };
+  void next.then(cleanup, cleanup);
+  return next;
 }
 
 // ---- 收藏类型 ----
@@ -332,7 +363,7 @@ class HybridCacheManager {
     const cached = userCache.playRecords;
 
     if (cached && this.isCacheValid(cached)) {
-      return cached.data;
+      return visibleResumeRecords(cached.data, username);
     }
 
     return null;
@@ -346,7 +377,7 @@ class HybridCacheManager {
     if (!username) return;
 
     const userCache = this.getUserCache(username);
-    userCache.playRecords = this.createCacheData(data);
+    userCache.playRecords = this.createCacheData(visibleResumeRecords(data, username));
     this.saveUserCache(username, userCache);
   }
 
@@ -854,13 +885,13 @@ async function getAllPlayRecordsRaw(): Promise<Record<string, PlayRecord>> {
  * 写路径（保存/删除/迁移）走 getAllPlayRecordsRaw，避免读-改-写抹掉另一侧的数据。
  */
 export async function getAllPlayRecords(): Promise<Record<string, PlayRecord>> {
-  return filterRecordsBySpecialSourceContext(await getAllPlayRecordsRaw());
+  return filterRecordsBySpecialSourceContext(visibleResumeRecords(await getAllPlayRecordsRaw(), getAuthInfoFromBrowserCookie()?.username));
 }
 
 /** 同 getAllPlayRecords，按当前入口过滤后返回缓存快照 */
 export function getCachedPlayRecordsSnapshot(): Record<string, PlayRecord> {
   return filterRecordsBySpecialSourceContext(
-    getCachedPlayRecordsSnapshotRaw()
+    visibleResumeRecords(getCachedPlayRecordsSnapshotRaw(), getAuthInfoFromBrowserCookie()?.username)
   );
 }
 
@@ -954,11 +985,20 @@ export async function savePlayRecord(
     if (previous?.line) record = { ...record, line: previous.line };
   }
 
+  const completed = isFinishedPlayRecord(record);
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    const owner = getAuthInfoFromBrowserCookie()?.username;
+    const markKey = owner ? completionKey(owner, key) : '';
+    if (markKey && completed) {
+      completionMarks.set(markKey, { saveTime: record.save_time, expires: Date.now() + 300000 });
+    } else if (markKey && record.save_time > (completionMarks.get(markKey)?.saveTime ?? 0)) {
+      completionMarks.delete(markKey);
+    }
     // 立即更新缓存
     const cachedRecords = cacheManager.getCachedPlayRecords() || {};
-    cachedRecords[key] = record;
+    if (completed) delete cachedRecords[key];
+    else cachedRecords[key] = record;
     cacheManager.cachePlayRecords(cachedRecords);
 
     // 触发立即更新事件
@@ -968,31 +1008,32 @@ export async function savePlayRecord(
       })
     );
 
-    // 异步同步到数据库
-    const owner=getAuthInfoFromBrowserCookie()?.username;
-    try {
+    // Keep progress and completion writes ordered for this device and title.
+    const post = async () => {
+      if (owner && getAuthInfoFromBrowserCookie()?.username !== owner) return;
       await fetchWithAuth('/api/playrecords', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key, record }),
         keepalive: true,
       });
+    };
+    try {
+      await queuePlayRecordWrite(owner || '', key, post);
     } catch (err) {
       // 播放记录以用户体验为优先：保留已经写入的本地缓存，避免切集后记忆进度被回滚。
       console.warn('同步播放记录到数据库失败，保留本地缓存:', err);
 
       // 后台再尝试补一次，不打断当前播放流程。
       window.setTimeout(() => {
-        if(!owner||getAuthInfoFromBrowserCookie()?.username!==owner||cacheManager.getCachedPlayRecords()?.[key]?.save_time!==record.save_time)return;
-        fetchWithAuth('/api/playrecords', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ key, record }),
-          keepalive: true,
+        if (!owner || getAuthInfoFromBrowserCookie()?.username !== owner) return;
+        const stillCurrent = () => completed
+          ? completionMarks.get(markKey)?.saveTime === record.save_time &&
+            !(Number(cacheManager.getCachedPlayRecords()?.[key]?.save_time) > record.save_time)
+          : cacheManager.getCachedPlayRecords()?.[key]?.save_time === record.save_time;
+        if (!stillCurrent()) return;
+        queuePlayRecordWrite(owner, key, async () => {
+          if (stillCurrent()) await post();
         }).catch((retryErr) => {
           console.warn('播放记录后台重试失败:', retryErr);
         });
@@ -1012,7 +1053,8 @@ export async function savePlayRecord(
     if (source.startsWith('tvbox:') && !record.line && allRecords[key]?.line) {
       record = { ...record, line: allRecords[key].line };
     }
-    allRecords[key] = record;
+    if (completed) delete allRecords[key];
+    else allRecords[key] = record;
     localStorage.setItem(PLAY_RECORDS_KEY, JSON.stringify(allRecords));
     window.dispatchEvent(
       new CustomEvent('playRecordsUpdated', {
@@ -2319,7 +2361,10 @@ export function subscribeToDataUpdates<T>(
       eventType === 'playRecordsUpdated' ||
       eventType === 'favoritesUpdated'
     ) {
-      callback(filterRecordsBySpecialSourceContext(event.detail) as T);
+      const data = eventType === 'playRecordsUpdated'
+        ? visibleResumeRecords(event.detail as Record<string, PlayRecord>, getAuthInfoFromBrowserCookie()?.username)
+        : event.detail;
+      callback(filterRecordsBySpecialSourceContext(data) as T);
       return;
     }
     // 搜索历史按入口隔离：/under 上下文只认本机特殊源历史，
