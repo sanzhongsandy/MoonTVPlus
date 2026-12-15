@@ -30,6 +30,12 @@ async function handle(request:NextRequest,refresh:boolean){
       if(!/^[a-zA-Z0-9_-]{1,128}$/.test(folder)||id==='0')return NextResponse.json({error:'无效字幕编号'},{status:400,headers});
       try{return NextResponse.json(await readQuarkTVSubtitle(folder,id),{headers});}catch{return NextResponse.json({error:'字幕读取失败，仅支持同目录 1 MB 内 SRT / VTT 字幕'},{status:502,headers});}
     }
+    if(q.get('action')==='subtitle-range'){
+      // Owner-only bounded two-byte probe, never returns a signed URL or video bytes.
+      if(id==='0')return NextResponse.json({error:'请选择视频文件'},{status:400,headers});
+      const lines=await diagnoseQuarkTVLinks(id,true);
+      return NextResponse.json({result:lines[0]?.result||'无原画线路'},{headers});
+    }
     if(q.get('action')==='diagnose'){
       if(process.env.NODE_ENV!=='development'||process.env.SAMTV_LOCAL_DEV!=='1')return NextResponse.json({error:'仅本地开发环境支持直连检测'},{status:403,headers});
       if(id==='0')return NextResponse.json({error:'请选择视频文件'},{status:400,headers});
