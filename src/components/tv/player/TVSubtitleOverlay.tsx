@@ -69,17 +69,18 @@ function normalizeNativeCues(track: TextTrack, bottom: number) {
   } catch { /* Some native media pipelines do not expose cues at all. */ }
 }
 
-export default function TVSubtitleOverlay({ videoRef, content, selected, style, onTracks }: {
+export default function TVSubtitleOverlay({ videoRef, content, selected, style, onTracks, screenAligned = false }: {
   videoRef: RefObject<HTMLVideoElement>;
   content?: string;
   selected?: number | null;
   style?: TVSubtitleStyle;
   onTracks?: (tracks: TVSubtitleTrack[]) => void;
+  screenAligned?: boolean;
 }) {
   const { size, bottom, delay } = style || DEFAULT_TV_SUBTITLE_STYLE;
   const external = useMemo(() => content ? parseTVSubtitle(content) : [], [content]);
   const [text, setText] = useState('');
-  const [area, setArea] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  const [area, setArea] = useState({ left: 0, top: 0, width: 0, height: 0, screenHeight: 0 });
 
   useEffect(() => {
     const video = videoRef.current;
@@ -89,8 +90,8 @@ export default function TVSubtitleOverlay({ videoRef, content, selected, style, 
       if (!w || !h) return;
       const ratio = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : w / h;
       const width = Math.min(w, h * ratio), height = Math.min(h, w / ratio);
-      const next = { left: (w-width)/2, top: (h-height)/2, width, height };
-      setArea(old => old.left === next.left && old.top === next.top && old.width === width && old.height === height ? old : next);
+      const next = { left: (w-width)/2, top: (h-height)/2, width, height, screenHeight: h };
+      setArea(old => old.left === next.left && old.top === next.top && old.width === width && old.height === height && old.screenHeight === h ? old : next);
     };
     measure();
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
@@ -177,9 +178,9 @@ export default function TVSubtitleOverlay({ videoRef, content, selected, style, 
   return (
     <>
     {!content && area.height > 0 && <style>{`[data-tv-player-root] video::cue { font-size: ${fontSize}px !important; color: white; text-align: center; }`}</style>}
-    {text && area.height > 0 && <div aria-hidden='true' style={{ position:'absolute', left:area.left, top:area.top,
-      width:area.width, height:area.height, pointerEvents:'none', zIndex:2, overflow:'hidden' }}>
-      <div style={{ position:'absolute', left:'5%', right:'5%', bottom:bottom+'%', textAlign:'center',
+    {text && area.height > 0 && <div aria-hidden='true' style={{ position:'absolute', left:area.left, top:screenAligned?0:area.top,
+      width:area.width, height:screenAligned?area.screenHeight:area.height, pointerEvents:'none', zIndex:2, overflow:'hidden' }}>
+      <div style={{ position:'absolute', left:'5%', right:'5%', bottom:screenAligned?Math.max(4,area.screenHeight*bottom/100)+'px':bottom+'%', textAlign:'center',
         color:'#fff', fontFamily:'Arial, sans-serif', fontWeight:500, lineHeight:1.35,
         fontSize,
         whiteSpace:'pre-line', overflowWrap:'break-word', unicodeBidi:'plaintext',
