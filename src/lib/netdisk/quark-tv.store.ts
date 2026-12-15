@@ -108,6 +108,9 @@ function safeStorageError(error:unknown,fallback:string){
 export async function readTVState():Promise<Snapshot|null>{
   try{return await readState();}catch(error){throw safeStorageError(error,'TV_STORAGE_READ_FAILED');}
 }
+let revisionEpoch=0;
+export function quarkTVRevisionEpoch(){return revisionEpoch;}
 export async function writeTVState(previous:Snapshot|null,state:TVState):Promise<Snapshot>{
-  try{return await writeState(previous,state);}catch(error){throw safeStorageError(error,'TV_STORAGE_WRITE_FAILED');}
+  revisionEpoch++;
+  try{return await writeState(previous,state);}catch(error){throw safeStorageError(error,'TV_STORAGE_WRITE_FAILED');}finally{revisionEpoch++;}
 }
