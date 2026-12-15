@@ -42,7 +42,7 @@ async function handle(request:NextRequest,refresh:boolean){
           return NextResponse.json({error:'字幕分段参数无效'},{status:400,headers});
         const result=await getQuarkMkvWindow(tv.directoryCacheScope,id,track,window,cursor);
         if(result.retry?.code==='FORBIDDEN')invalidateQuarkSubtitleStatus();
-        return NextResponse.json(result,{headers});
+        return NextResponse.json({...result,cacheScope:tv.directoryCacheScope},{headers});
       }catch(error){
         if(error instanceof MkvSubtitleError||((error as Error|undefined)?.name==='MkvSubtitleError')){
           const e=error as MkvSubtitleError;
