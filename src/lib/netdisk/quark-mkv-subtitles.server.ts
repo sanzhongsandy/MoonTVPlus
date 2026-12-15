@@ -3,6 +3,8 @@ import { getQuarkTVOriginalLink } from './quark-tv.server';
 import { inspectMkv, readMkvWindow, MkvSubtitleError, MKV_WINDOW_SECONDS, type MkvIndex, type ReadRange } from './mkv-indexed-subtitles';
 
 const MAX_REQUESTS=32;
+type ReadBudget={requests:number;bytes:number;deadline:number};
+function newBudget():ReadBudget{return {requests:0,bytes:0,deadline:Date.now()+18000};}
 const MAX_BYTES=2*1024*1024;
 const CACHE_TTL=5*60*1000;
 const MAX_CACHE=4;
@@ -12,21 +14,20 @@ function fail(code:string,message:string):never{throw new MkvSubtitleError(code,
 
 // Only read exact 206 ranges from an authenticated, provider-issued HTTPS URL.
 // Never follow redirects, forward account headers, or return raw media bytes.
-function boundedReader(link:string,knownTotal=0){
+function boundedReader(link:string,knownTotal=0,budget=newBudget()){
   const u=new URL(link);
   if(u.protocol!=='https:'||u.username||u.password||!/(^|\.)quark\.cn$/i.test(u.hostname)||(u.port&&u.port!=='443'))
     fail('HOST','原画地址不是受信任的夸克 HTTPS 域名');
-  let total=knownTotal,requests=0,bytes=0;
-  const deadline=Date.now()+18000;
+  let total=knownTotal;
   const read:ReadRange=async(offset,length)=>{
     if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(length)||length<1||length>1024*1024)
       fail('RANGE','字幕读取地址或长度无效');
     if(total&&offset>=total)fail('RANGE','字幕地址超出原画范围');
     const end=total?Math.min(total-1,offset+length-1):offset+length-1;
     const size=end-offset+1;
-    if(!Number.isSafeInteger(end)||++requests>MAX_REQUESTS||(bytes+=size)>MAX_BYTES)
+    if(!Number.isSafeInteger(end)||++budget.requests>MAX_REQUESTS||(budget.bytes+=size)>MAX_BYTES)
       fail('LIMIT','本次字幕分段读取达到安全上限');
-    const remaining=deadline-Date.now();
+    const remaining=budget.deadline-Date.now();
     if(remaining<=0)fail('TIMEOUT','字幕读取超时，请重试');
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),Math.min(remaining,6000));
@@ -65,12 +66,12 @@ function boundedReader(link:string,knownTotal=0){
   return {read,total:()=>total};
 }
 function key(scope:string,id:string){return scope+':'+id;}
-async function indexFor(scope:string,id:string){
+async function indexFor(scope:string,id:string,budget:ReadBudget){
   const cacheKey=key(scope,id),old=cache.get(cacheKey);
   if(old&&old.expires>Date.now())return old;
   cache.delete(cacheKey);
   const url=await getQuarkTVOriginalLink(id);
-  const reader=boundedReader(url);
+  const reader=boundedReader(url,0,budget);
   const index=await inspectMkv(reader.read);
   const next={url,total:reader.total(),index,expires:Date.now()+CACHE_TTL};
   // Isolate-local cache only; no signed URLs or subtitle data in Redis or logs.
@@ -79,13 +80,14 @@ async function indexFor(scope:string,id:string){
   return next;
 }
 export async function getQuarkMkvTracks(scope:string,id:string){
-  const data=await indexFor(scope,id);
+  const data=await indexFor(scope,id,newBudget());
   return {tracks:data.index.tracks,windowSeconds:MKV_WINDOW_SECONDS};
 }
 export async function getQuarkMkvWindow(scope:string,id:string,track:number,window:number,cursor:number){
-  const data=await indexFor(scope,id);
+  const budget=newBudget();
+  const data=await indexFor(scope,id,budget);
   try{
-    return await readMkvWindow(boundedReader(data.url,data.total).read,data.index,track,window,cursor);
+    return await readMkvWindow(boundedReader(data.url,data.total,budget).read,data.index,track,window,cursor);
   }catch(error){
     // Renew an expired provider URL on the next explicit/window request.
     if((error as {code?:string})?.code==='FORBIDDEN')cache.delete(key(scope,id));
