@@ -3,6 +3,8 @@ import { getAuthInfoFromCookie } from '@/lib/auth';
 import { requireFeaturePermission } from '@/lib/permissions';
 import { quarkTVStatus, getQuarkTVLinks, diagnoseQuarkTVLinks, readQuarkTVSubtitle } from '@/lib/netdisk/quark-tv.server';
 import { cachedQuarkFolder } from '@/lib/netdisk/quark-tv-folder-cache';
+import { getQuarkMkvTracks, getQuarkMkvWindow } from '@/lib/netdisk/quark-mkv-subtitles.server';
+import { MkvSubtitleError } from '@/lib/netdisk/mkv-indexed-subtitles';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -29,6 +31,23 @@ async function handle(request:NextRequest,refresh:boolean){
       const folder=q.get('folder')||'';
       if(!/^[a-zA-Z0-9_-]{1,128}$/.test(folder)||id==='0')return NextResponse.json({error:'无效字幕编号'},{status:400,headers});
       try{return NextResponse.json(await readQuarkTVSubtitle(folder,id),{headers});}catch{return NextResponse.json({error:'字幕读取失败，仅支持同目录 1 MB 内 SRT / VTT 字幕'},{status:502,headers});}
+    }
+    if(q.get('action')==='subtitle-tracks'||q.get('action')==='subtitle-window'){
+      if(id==='0')return NextResponse.json({error:'请选择视频文件'},{status:400,headers});
+      try{
+        if(q.get('action')==='subtitle-tracks')return NextResponse.json(await getQuarkMkvTracks(tv.directoryCacheScope,id),{headers});
+        const track=Number(q.get('track')),window=Number(q.get('window')),cursor=Number(q.get('cursor')||'0');
+        if(!q.has('track')||!q.has('window')||!Number.isInteger(track)||track<1||track>65535||
+          !Number.isInteger(window)||window<0||window>12000||!Number.isInteger(cursor)||cursor<0||cursor>100)
+          return NextResponse.json({error:'字幕分段参数无效'},{status:400,headers});
+        return NextResponse.json(await getQuarkMkvWindow(tv.directoryCacheScope,id,track,window,cursor),{headers});
+      }catch(error){
+        if(error instanceof MkvSubtitleError||((error as Error|undefined)?.name==='MkvSubtitleError')){
+          const e=error as MkvSubtitleError;
+          return NextResponse.json({error:e.message,code:e.code},{status:422,headers});
+        }
+        return NextResponse.json({error:'内嵌字幕读取失败，请重试或使用外挂字幕'},{status:502,headers});
+      }
     }
     if(q.get('action')==='subtitle-range'){
       // Owner-only bounded two-byte probe, never returns a signed URL or video bytes.
