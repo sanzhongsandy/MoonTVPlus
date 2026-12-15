@@ -13,8 +13,8 @@ function open():Promise<IDBDatabase|null>{
     try{
       const req=indexedDB.open(DB,1);
       let finished=false;
+      const finish=(db:IDBDatabase|null)=>{if(finished){db?.close();return;}finished=true;clearTimeout(timer);resolve(db);};
       const timer=setTimeout(()=>finish(null),2500);
-      function finish(db:IDBDatabase|null){if(finished){db?.close();return;}finished=true;clearTimeout(timer);resolve(db);}
       req.onupgradeneeded=()=>{
         const db=req.result;
         if(!db.objectStoreNames.contains(STORE)){
