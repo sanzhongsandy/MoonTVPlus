@@ -49,13 +49,14 @@ import { FavoritesPanel } from './FavoritesPanel';
 import { OfflineDownloadPanel } from './OfflineDownloadPanel';
 import Toast, { ToastProps } from './Toast';
 import TVRemotePanel from './tv/TVRemotePanel';
+import AboutAttribution from './AboutAttribution';
 
 interface AuthInfo {
   username?: string;
   role?: 'owner' | 'admin' | 'user';
 }
 
-type SettingsTab = 'account' | 'playback' | 'general' | 'home' | 'download' | 'network';
+type SettingsTab = 'account' | 'playback' | 'general' | 'home' | 'download' | 'network' | 'about';
 
 const settingsTabs = [
   { id: 'account', label: '账户', icon: Shield },
@@ -64,6 +65,7 @@ const settingsTabs = [
   { id: 'home', label: '首页', icon: Home },
   { id: 'download', label: '下载', icon: Download },
   { id: 'network', label: '数据与网络', icon: Globe },
+  { id: 'about', label: '关于', icon: CircleHelp },
 ] as const;
 
 export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?: boolean }> = ({ placement = 'compact', collapsed = false }) => {
@@ -2359,6 +2361,7 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
               ))}
             </nav>
             <div className='samtv-settings-content' key={settingsTab}>
+              {settingsTab === 'about' && <AboutAttribution />}
               {settingsTab === 'account' && (
                 <section aria-label='账户' className='space-y-5'>
                   <div className='samtv-settings-account'>

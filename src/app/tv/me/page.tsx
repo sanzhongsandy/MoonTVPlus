@@ -10,6 +10,7 @@ import {
 
 import { clearAuthCookie, getAuthInfoFromBrowserCookie } from '@/lib/auth';
 import TVLayout from '@/components/tv/TVLayout';
+import AboutAttribution from '@/components/AboutAttribution';
 import { loadTVQuarkAutoNext, saveTVQuarkAutoNext } from '@/lib/tv-preferences';
 
 const LOCAL_REMOTE_URL_KEY = 'moontv_local_remote_url';
@@ -251,6 +252,10 @@ export default function TVSettingsPage() {
             </div>
           )}
         </div>
+      </section>
+      <section aria-label='关于' className='samtv-tv-settings-card'>
+        <h2 className='mb-3 text-lg font-semibold'>关于</h2>
+        <AboutAttribution tv />
       </section>
       <section aria-label='退出登录' className='samtv-tv-settings-card space-y-4'>
             {error && (

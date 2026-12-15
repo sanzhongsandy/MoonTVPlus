@@ -322,7 +322,6 @@ export default function TVHomeClient() {
           />
         ))
       )}
-      <p className='mt-12 text-sm text-neutral-400'>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
       {historyNotice && <div role='status' className='pointer-events-none fixed bottom-8 left-1/2 z-[80] -translate-x-1/2 rounded-xl border border-white/15 bg-[#202731]/95 px-6 py-3 text-base font-medium text-white shadow-xl'>{historyNotice}</div>}
       {recordMenu && (
         <TVRecordMenu
