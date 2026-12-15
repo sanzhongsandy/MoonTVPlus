@@ -159,7 +159,7 @@ export async function inspectMkv(read:ReadRange):Promise<MkvIndex>{
       const blockNumber=uint(cues.data,child(fields,IDS.CUE_BLOCK_NUMBER))??1;
       if(relative===null&&blockNumber!==1)continue;
       const duration=uint(cues.data,child(fields,IDS.CUE_DURATION));
-      list.push({time:time*scale/1000000,cluster,relative,duration:duration===null?null:duration*scale/1000000});
+      list.push({time:time*scale/1000000000,cluster,relative,duration:duration===null?null:duration*scale/1000000000});
     }
   }
   for(const track of tracks){
@@ -183,7 +183,7 @@ function decodeBlock(data:Uint8Array,e:Element,track:MkvTrack,scale:number,entry
   if(e.id===IDS.BLOCK_GROUP){
     const items=children(data,e.start,e.end);
     const b=child(items,IDS.BLOCK);if(!b)return null;block=b;
-    const d=uint(data,child(items,IDS.BLOCK_DURATION));if(d!==null)duration=d*scale/1000000;
+    const d=uint(data,child(items,IDS.BLOCK_DURATION));if(d!==null)duration=d*scale/1000000000;
   }else if(e.id!==IDS.SIMPLE_BLOCK)return null;
   const number=vint(data,block.start);
   if(!number||number.unknown||number.value!==track.number)return null;
