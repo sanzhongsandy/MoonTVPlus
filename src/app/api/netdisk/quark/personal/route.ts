@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { requireFeaturePermission } from '@/lib/permissions';
-import { quarkTVStatus, getQuarkTVLinks, diagnoseQuarkTVLinks, readQuarkTVSubtitle } from '@/lib/netdisk/quark-tv.server';
+import { quarkTVStatus, invalidateQuarkSubtitleStatus, getQuarkTVLinks, diagnoseQuarkTVLinks, readQuarkTVSubtitle } from '@/lib/netdisk/quark-tv.server';
 import { cachedQuarkFolder } from '@/lib/netdisk/quark-tv-folder-cache';
 import { getQuarkMkvTracks, getQuarkMkvWindow } from '@/lib/netdisk/quark-mkv-subtitles.server';
 import { MkvSubtitleError } from '@/lib/netdisk/mkv-indexed-subtitles';
@@ -20,7 +20,7 @@ async function handle(request:NextRequest,refresh:boolean){
   const permission=await requireFeaturePermission(request,'private_library');
   if(permission instanceof NextResponse)return permission;
   const q=request.nextUrl.searchParams;
-  const tv=await quarkTVStatus().catch(()=>null);
+  const tv=await quarkTVStatus(q.get('action')==='subtitle-window').catch(()=>null);
   if(q.get('action')==='status')return tv?NextResponse.json(tv,{headers:{'Cache-Control':'private, no-store'}}):NextResponse.json({error:'QuarkTV 存储暂不可用，请检查数据库迁移或密钥'},{status:503});
   if(!tv?.enabled||!tv.configured)return NextResponse.json({error:'请先在管理后台完成夸克扫码登录'},{status:503,headers:{'Cache-Control':'private, no-store'}});
   const id=q.get('id')||'0';
@@ -35,15 +35,18 @@ async function handle(request:NextRequest,refresh:boolean){
     if(q.get('action')==='subtitle-tracks'||q.get('action')==='subtitle-window'){
       if(id==='0')return NextResponse.json({error:'请选择视频文件'},{status:400,headers});
       try{
-        if(q.get('action')==='subtitle-tracks')return NextResponse.json(await getQuarkMkvTracks(tv.directoryCacheScope,id),{headers});
+        if(q.get('action')==='subtitle-tracks')return NextResponse.json({...await getQuarkMkvTracks(tv.directoryCacheScope,id),cacheScope:tv.directoryCacheScope},{headers});
         const track=Number(q.get('track')),window=Number(q.get('window')),cursor=Number(q.get('cursor')||'0');
         if(!q.has('track')||!q.has('window')||!Number.isInteger(track)||track<1||track>65535||
           !Number.isInteger(window)||window<0||window>12000||!Number.isInteger(cursor)||cursor<0||cursor>100)
           return NextResponse.json({error:'字幕分段参数无效'},{status:400,headers});
-        return NextResponse.json(await getQuarkMkvWindow(tv.directoryCacheScope,id,track,window,cursor),{headers});
+        const result=await getQuarkMkvWindow(tv.directoryCacheScope,id,track,window,cursor);
+        if(result.retry?.code==='FORBIDDEN')invalidateQuarkSubtitleStatus();
+        return NextResponse.json(result,{headers});
       }catch(error){
         if(error instanceof MkvSubtitleError||((error as Error|undefined)?.name==='MkvSubtitleError')){
           const e=error as MkvSubtitleError;
+          if(e.code==='FORBIDDEN')invalidateQuarkSubtitleStatus();
           return NextResponse.json({error:e.message,code:e.code},{status:422,headers});
         }
         return NextResponse.json({error:'内嵌字幕读取失败，请重试或使用外挂字幕'},{status:502,headers});
