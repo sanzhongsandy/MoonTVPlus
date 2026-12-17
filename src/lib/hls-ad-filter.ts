@@ -225,7 +225,7 @@ function stripV4Segments(original: string): string {
     const sum = (a: V4Part[]) => a.reduce((n, p) => n + p.seconds, 0);
     const clear = (k: string) => !k || k === '#EXT-X-KEY:METHOD=NONE';
     // Accept attribute order variations, but only identity keys with explicit IVs.
-    function supportedKey(k: string): boolean {
+    const supportedKey = (k: string): boolean => {
       if (clear(k)) return true;
       const body = k.slice('#EXT-X-KEY:'.length);
       const fields = body.match(/(?:[A-Z-]+=(?:"[^"]*"|[^,]+))(?:,|$)/g);
@@ -242,8 +242,8 @@ function stripV4Segments(original: string): string {
         /^"[^"\r\n]+"$/.test(attributes.get('URI') || '') &&
         /^0x[0-9a-f]{32}$/i.test(attributes.get('IV') || '') &&
         (!attributes.has('KEYFORMAT') || attributes.get('KEYFORMAT') === '"identity"');
-    }
-    function urlInfo(uri: string): SegmentInfo {
+    };
+    const urlInfo = (uri: string): SegmentInfo => {
       let u = new URL(uri, 'https://relative.invalid/');
       if (['/api/proxy/vod/segment','/api/proxy/segment'].includes(u.pathname)) {
         const a = u.searchParams.getAll('url');
@@ -256,16 +256,16 @@ function stripV4Segments(original: string): string {
       const dir = u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1);
       return { dir: dir === '/' ? '' : dir, host: u.hostname,
         path: u.pathname, identity: uri };
-    }
+    };
     const adPath = /(?:^|\/)(?:ad|ads|adverts?|advertisements?|adserver|ad-server|adjump|advideo|adclip|preroll|midroll|postroll|guanggao|ggvideo|ggclip|sponsor|sponsored|ad_segment|ad_insert|ad_break|redtraffic)(?:\/|[-_.]|$)/i;
     const adHosts = ['doubleclick.net','googlesyndication.com','redtraffic.net','adservice.google.com'];
     const explicit = (p: V4Part) => adPath.test(p.info.path) || adHosts.some(h =>
       p.info.host === h || p.info.host.endsWith('.' + h));
-    function closeGroup() {
+    const closeGroup = (): void => {
       if (!group.length) throw Error('empty group');
       groups.push({parts: group, ppvod: marked});
       group = []; marked = false;
-    }
+    };
     for (let i = 1; i < lines.length; i++) {
       const l = lines[i];
       if (!l) continue;
@@ -367,7 +367,7 @@ function stripV4Segments(original: string): string {
     for (const p of parts) {
       if (p.remove) continue;
       if (previous && (p.groupId !== previous.groupId ||
-          partsIndexGap(previous,p))) out.push('#EXT-X-DISCONTINUITY');
+          p.index !== previous.index + 1)) out.push('#EXT-X-DISCONTINUITY');
       if (p.key !== activeKey) {
         if (p.key) out.push(p.key);
         else if (activeKey) out.push('#EXT-X-KEY:METHOD=NONE');
@@ -375,7 +375,6 @@ function stripV4Segments(original: string): string {
       }
       out.push(p.tag,p.uri); previous = p;
     }
-    function partsIndexGap(a: V4Part,b: V4Part) { return b.index !== a.index + 1; }
     out.push('#EXT-X-ENDLIST');
     const newline = original.includes('\r\n') ? '\r\n' : '\n';
     return out.join(newline) + newline;
