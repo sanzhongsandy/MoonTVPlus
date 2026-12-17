@@ -1,4 +1,4 @@
-/* Shared conservative HLS VOD ad-segment filter. */
+/* Shared conservative HLS VOD ad-segment filter (4UTV V4.0). */
 type MediaPart = { line: number; uri: string; seconds: number; directory: string };
 type MediaGroup = { start: number; end: number; parts: MediaPart[]; ppvod?: boolean };
 const PPVOD_MARKER = '# ppvod-ad-injected v1';
@@ -113,7 +113,7 @@ function markRepeatedForeignGroups(tags: string[], remove: Set<number>): void {
   }
 }
 
-export function stripAdSegments(content: string): string {
+function stripLegacyAdSegments(content: string): string {
   const lines = content.split(/\r?\n/);
   const tags = lines.map(line => line.trim());
   // Only rewrite complete, simple VOD playlists. Never alter live, master,
@@ -199,4 +199,201 @@ export function stripAdSegments(content: string): string {
     result.push(lines[i]);
   }
   return result.join(content.includes('\r\n') ? '\r\n' : '\n');
+}
+
+
+type SegmentInfo = { dir: string; host: string; path: string; identity: string };
+type V4Part = {
+  tag: string; uri: string; seconds: number; info: SegmentInfo; key: string;
+  groupId: number; cue: boolean; remove: boolean; index: number;
+};
+type V4Group = { parts: V4Part[]; ppvod: boolean };
+type V4Candidate = { g: V4Group; interior: boolean };
+
+// Conservative extension for explicit-IV AES-128 and new ad URL indicators.
+// Reject unsupported tags rather than risking changes to stateful HLS metadata.
+function stripV4Segments(original: string): string {
+  try {
+    const lines = original.split(/\r?\n/).map(x => x.trim());
+    if (lines[0] !== '#EXTM3U') return original;
+    const header = [lines[0]];
+    const parts: V4Part[] = [], groups: V4Group[] = [];
+    let group: V4Part[] = [];
+    let groupId = 0, key = '', cue = false;
+    let cueCount = 0, marked = false, markerPending = false, ended = false;
+    let disc = false;
+    const sum = (a: V4Part[]) => a.reduce((n, p) => n + p.seconds, 0);
+    const clear = (k: string) => !k || k === '#EXT-X-KEY:METHOD=NONE';
+    // Accept attribute order variations, but only identity keys with explicit IVs.
+    function supportedKey(k: string): boolean {
+      if (clear(k)) return true;
+      const body = k.slice('#EXT-X-KEY:'.length);
+      const fields = body.match(/(?:[A-Z-]+=(?:"[^"]*"|[^,]+))(?:,|$)/g);
+      if (!fields || fields.join('') !== body || body.endsWith(',')) return false;
+      const attributes = new Map<string, string>();
+      for (const field of fields) {
+        const pair = field.replace(/,$/, '');
+        const equals = pair.indexOf('=');
+        const name = pair.slice(0, equals);
+        if (attributes.has(name) || !['METHOD', 'URI', 'IV', 'KEYFORMAT'].includes(name)) return false;
+        attributes.set(name, pair.slice(equals + 1));
+      }
+      return attributes.get('METHOD') === 'AES-128' &&
+        /^"[^"\r\n]+"$/.test(attributes.get('URI') || '') &&
+        /^0x[0-9a-f]{32}$/i.test(attributes.get('IV') || '') &&
+        (!attributes.has('KEYFORMAT') || attributes.get('KEYFORMAT') === '"identity"');
+    }
+    function urlInfo(uri: string): SegmentInfo {
+      let u = new URL(uri, 'https://relative.invalid/');
+      if (['/api/proxy/vod/segment','/api/proxy/segment'].includes(u.pathname)) {
+        const a = u.searchParams.getAll('url');
+        if (a.length !== 1 || !/^https?:\/\//i.test(a[0])) throw Error('proxy');
+        u = new URL(a[0]);
+        if (u.pathname.startsWith('/api/proxy/')) throw Error('nested proxy');
+      }
+      if (!/^https?:$/.test(u.protocol)) throw Error('URI');
+      // Bare relative names have no known directory; do not infer one.
+      const dir = u.pathname.slice(0, u.pathname.lastIndexOf('/') + 1);
+      return { dir: dir === '/' ? '' : dir, host: u.hostname,
+        path: u.pathname, identity: uri };
+    }
+    const adPath = /(?:^|\/)(?:ad|ads|adverts?|advertisements?|adserver|ad-server|adjump|advideo|adclip|preroll|midroll|postroll|guanggao|ggvideo|ggclip|sponsor|sponsored|ad_segment|ad_insert|ad_break|redtraffic)(?:\/|[-_.]|$)/i;
+    const adHosts = ['doubleclick.net','googlesyndication.com','redtraffic.net','adservice.google.com'];
+    const explicit = (p: V4Part) => adPath.test(p.info.path) || adHosts.some(h =>
+      p.info.host === h || p.info.host.endsWith('.' + h));
+    function closeGroup() {
+      if (!group.length) throw Error('empty group');
+      groups.push({parts: group, ppvod: marked});
+      group = []; marked = false;
+    }
+    for (let i = 1; i < lines.length; i++) {
+      const l = lines[i];
+      if (!l) continue;
+      if (ended) return original;
+      if (markerPending && l !== '#EXT-X-DISCONTINUITY') return original;
+      if (l === '#EXT-X-ENDLIST') {
+        if (cue || markerPending || !group.length) return original;
+        closeGroup(); ended = true; continue;
+      }
+      if (l === '# ppvod-ad-injected v1' || l === '#ppvod-ad-injected v1') {
+        if (!group.length || markerPending) return original;
+        markerPending = true; continue;
+      }
+      if (l === '#EXT-X-DISCONTINUITY') {
+        if (!group.length) return original;
+        closeGroup(); groupId++; disc = true;
+        marked = markerPending; markerPending = false; continue;
+      }
+      if (/^#EXT-X-CUE-OUT(?::|$)/.test(l)) {
+        if (cue) return original;
+        cue = true; cueCount = 0; continue;
+      }
+      if (/^#EXT-X-CUE-OUT-CONT(?::|$)/.test(l)) {
+        if (!cue) return original; continue;
+      }
+      if (/^#EXT-X-CUE-IN(?::|$)/.test(l)) {
+        if (!cue || !cueCount) return original;
+        cue = false; continue;
+      }
+      if (l.startsWith('#EXT-X-KEY:')) {
+        // Only identity AES-128 with explicit 128-bit IV; no implicit IV.
+        if (!supportedKey(l)) return original;
+        key = l; continue;
+      }
+      if (!parts.length && !cue && !disc &&
+          (/^#EXT-X-(?:VERSION|TARGETDURATION|PLAYLIST-TYPE|MEDIA-SEQUENCE):/.test(l) ||
+           l === '#EXT-X-INDEPENDENT-SEGMENTS')) {
+        if (l.startsWith('#EXT-X-PLAYLIST-TYPE:') && l !== '#EXT-X-PLAYLIST-TYPE:VOD') return original;
+        header.push(l); continue;
+      }
+      const m = /^#EXTINF:(\d+(?:\.\d+)?),/.exec(l);
+      if (!m || !lines[i+1] || lines[i+1].startsWith('#')) return original;
+      const seconds = Number(m[1]);
+      if (!Number.isFinite(seconds) || seconds <= 0) return original;
+      const uri = lines[++i], info = urlInfo(uri);
+      const p: V4Part = {tag:l,uri,seconds,info,key,groupId,cue,remove:false,index:parts.length};
+      if (cue) cueCount++;
+      parts.push(p); group.push(p); disc = false;
+    }
+    if (!ended || parts.length < 5) return original;
+    const total = sum(parts);
+    if (total < 180) return original;
+
+    // 1) Paired CUE and explicit URL markers.
+    for (const p of parts) p.remove = p.cue || explicit(p);
+
+    // 2) Repeated short foreign-directory groups (AdGuard 1.1/1.2 + AES).
+    const dirs = new Map<string, number>();
+    for (const p of parts) dirs.set(p.info.dir, (dirs.get(p.info.dir)||0)+p.seconds);
+    const top = Array.from(dirs.entries()).sort((a,b)=>b[1]-a[1])[0];
+    const mainDir = top[0], mainDuration = top[1];
+    const mainParts = parts.filter(p => p.info.dir === mainDir);
+    const mainAES = sum(mainParts.filter(p => !clear(p.key))) / mainDuration >= 0.9;
+    const mainClear = parts.every(p => clear(p.key));
+    const isMain = (g: V4Group) => g.parts.every(p => p.info.dir === mainDir);
+    const candidates = new Map<string, V4Candidate[]>();
+    if (mainDuration / total >= 0.8 && mainParts.length >= 20) {
+      for (let i = 0; i < groups.length; i++) {
+        const g = groups[i], a = g.parts, dir = a[0].info.dir;
+        const duration = sum(a), interior = i > 0 && i < groups.length-1;
+        if (a.length < 2 || a.length > 32 || duration < 5 || duration > 90 ||
+            !dir || dir === mainDir || (!mainDir && !g.ppvod) ||
+            dir.split('/').filter(Boolean).length < 2 ||
+            !a.every(p => p.info.dir === dir && clear(p.key)) ||
+            !(mainAES || mainClear) ||
+            (i > 0 && !isMain(groups[i-1])) ||
+            (i < groups.length-1 && !isMain(groups[i+1]))) continue;
+        const fp = JSON.stringify([g.ppvod, a.map(p => [p.info.identity,p.seconds])]);
+        const hits = candidates.get(fp) || [];
+        hits.push({g,interior}); candidates.set(fp,hits);
+      }
+    }
+    for (const hits of Array.from(candidates.values())) {
+      if (hits.length >= 2 && hits.some(h => h.interior))
+        for (const h of hits) for (const p of h.g.parts) p.remove = true;
+    }
+
+    // Do not discard unresolved PPVOD comments when rebuilding.
+    if (groups.some(g => g.ppvod && !g.parts.every(p=>p.remove))) return original;
+    const removed = parts.filter(p=>p.remove);
+    const seconds = sum(removed);
+    if (!removed.length || seconds / total > 0.15 ||
+        parts.length - removed.length < 5) return original;
+
+    // 3) Restore original effective AES keys, IV and splice boundaries.
+    const out = header.slice();
+    let previous: V4Part | null = null;
+    let activeKey = '';
+    for (const p of parts) {
+      if (p.remove) continue;
+      if (previous && (p.groupId !== previous.groupId ||
+          partsIndexGap(previous,p))) out.push('#EXT-X-DISCONTINUITY');
+      if (p.key !== activeKey) {
+        if (p.key) out.push(p.key);
+        else if (activeKey) out.push('#EXT-X-KEY:METHOD=NONE');
+        activeKey = p.key;
+      }
+      out.push(p.tag,p.uri); previous = p;
+    }
+    function partsIndexGap(a: V4Part,b: V4Part) { return b.index !== a.index + 1; }
+    out.push('#EXT-X-ENDLIST');
+    const newline = original.includes('\r\n') ? '\r\n' : '\n';
+    return out.join(newline) + newline;
+  } catch { return original; }
+}
+
+
+/**
+ * Shared entry point for HLS.js and both filtering proxies.
+ * Keep the original AdGuard 1.0–1.2 behavior on unencrypted VOD, then apply
+ * the conservative extension. Encrypted playlists never enter legacy rules:
+ * sequence-derived IVs and unsupported key formats must remain untouched.
+ */
+export function stripAdSegments(content: string): string {
+  const hasEncryption = content.split(/\r?\n/).some(line =>
+    line.trim().startsWith('#EXT-X-KEY:') && line.trim() !== '#EXT-X-KEY:METHOD=NONE'
+  );
+  if (hasEncryption) return stripV4Segments(content);
+  const legacy = stripLegacyAdSegments(content);
+  return stripV4Segments(legacy);
 }

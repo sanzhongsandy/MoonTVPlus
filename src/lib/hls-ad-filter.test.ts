@@ -96,3 +96,91 @@ describe('AdGuard 1.2 PPVOD injected groups', () => {
     ]) expect(stripAdSegments(playlist)).toBe(playlist);
   });
 });
+
+
+describe('AdGuard 4.0 shared explicit-IV AES filter', () => {
+  const head = '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:5\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MEDIA-SEQUENCE:0\n';
+  const end = '#EXT-X-ENDLIST\n';
+  const disc = '#EXT-X-DISCONTINUITY\n';
+  const iv = '0x00000000000000000000000000000000';
+  const key = '#EXT-X-KEY:METHOD=AES-128,URI="/movie/2026/key.key",IV=' + iv + '\n';
+  const otherKey = '#EXT-X-KEY:IV=' + iv + ',URI="/movie/2026/other.key",METHOD=AES-128\n';
+  const clear = '#EXT-X-KEY:METHOD=NONE\n';
+  const movie = (prefix: string) => Array.from({ length: 60 }, (_, i) =>
+    '#EXTINF:2,\n/movie/2026/' + prefix + i + '.ts\n'
+  ).join('');
+  const ad = [5, 5, 5, 2.567].map((s, i) =>
+    '#EXTINF:' + s + ',\n/insert/2026/x' + i + '.ts\n'
+  ).join('');
+  const input = head + key + movie('a') + disc + clear + ad +
+    disc + key + movie('b') + disc + clear + ad +
+    disc + otherKey + movie('c') + disc + clear + ad + end;
+  const expected = head + key + movie('a') + disc + movie('b') +
+    disc + otherKey + movie('c') + end;
+
+  test('removes identical clear groups inside and at the tail of encrypted content', () => {
+    expect(stripAdSegments(input)).toBe(expected);
+    expect(stripAdSegments(expected)).toBe(expected);
+  });
+
+  test('keeps implicit IV and non-identity or duplicate key attributes untouched', () => {
+    for (const playlist of [
+      input.replaceAll(',IV=' + iv, ''),
+      input.replaceAll('METHOD=AES-128', 'METHOD=SAMPLE-AES'),
+      input.replaceAll('METHOD=AES-128', 'METHOD=AES-128,KEYFORMAT="other"'),
+      input.replaceAll('METHOD=AES-128', 'METHOD=AES-128,METHOD=AES-128'),
+      input.replaceAll('METHOD=AES-128', 'METHOD=AES-128,KEYFORMATVERSIONS="1"'),
+    ]) expect(stripAdSegments(playlist)).toBe(playlist);
+  });
+
+  test('preserves clear segments that occur only once or differ by query identity', () => {
+    const single = head + key + movie('a') + disc + clear + ad + disc + key + movie('b') + end;
+    expect(stripAdSegments(single)).toBe(single);
+    const distinct = single.replace(end, disc + clear + ad.replace('x0.ts', 'x0.ts?token=other') + end);
+    expect(stripAdSegments(distinct)).toBe(distinct);
+  });
+
+  test('recognizes full-proxy segment URLs without rewriting remaining URLs', () => {
+    const wrap = (s: string) => s.replace(/^\/[^\n]+\.ts$/gm, uri =>
+      '/api/proxy/vod/segment?url=' + encodeURIComponent('https://cdn.example' + uri));
+    expect(stripAdSegments(wrap(input))).toBe(wrap(expected));
+  });
+
+  test('leaves live, master, timed metadata, fMP4 and byte range playlists unchanged', () => {
+    for (const s of [
+      input.replace(end, ''),
+      '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000\nchild.m3u8\n',
+      input.replace(disc, '#EXT-X-DATERANGE:ID="x"\n' + disc),
+      input.replace(disc, '#EXT-X-MAP:URI="init.mp4"\n' + disc),
+      input.replace(disc, '#EXT-X-BYTERANGE:10@0\n' + disc),
+      input.replace(disc, '#EXT-X-DISCONTINUITY-SEQUENCE:3\n' + disc),
+      input.replace(disc, '#EXT-X-UNKNOWN:1\n' + disc),
+    ]) expect(stripAdSegments(s)).toBe(s);
+  });
+
+  test('new ad-domain and path indicators work on clear or explicit-IV content', () => {
+    const a = '#EXTINF:4,\nhttps://sub.doubleclick.net/clip.ts\n';
+    const b = '#EXTINF:4,\n/midroll/clip.ts\n';
+    for (const k of ['', key]) {
+      const s = head + k + movie('a') + a + b + movie('b') + end;
+      expect(stripAdSegments(s)).toBe(head + k + movie('a') + disc + movie('b') + end);
+    }
+  });
+
+  test('caps newly inferred deletions at fifteen percent of duration', () => {
+    const large = Array.from({ length: 50 }, (_, i) =>
+      '#EXTINF:4,\n/midroll/' + i + '.ts\n').join('');
+    const s = head + key + movie('a') + large + movie('b') + end;
+    expect(stripAdSegments(s)).toBe(s);
+  });
+
+  test('preserves CRLF and paired CUE splices with explicit IVs', () => {
+    const s = head + key + movie('a') + disc + clear +
+      '#EXT-X-CUE-OUT:DURATION=17.567\n' + ad + disc +
+      '#EXT-X-CUE-IN\n' + key + movie('b') + end;
+    const want = head + key + movie('a') + disc + movie('b') + end;
+    expect(stripAdSegments(s.replaceAll('\n', '\r\n'))).toBe(want.replaceAll('\n', '\r\n'));
+    const unpaired = s.replace('#EXT-X-CUE-IN\n', '');
+    expect(stripAdSegments(unpaired)).toBe(unpaired);
+  });
+});
