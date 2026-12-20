@@ -288,6 +288,16 @@ export class DbManager {
     await this.storage.deleteFavorite(userName, key);
   }
 
+  async deleteFavorites(userName: string, entries: Array<[string, string]>): Promise<void> {
+    const keys = Array.from(new Set(entries.map(([source, id]) => generateStorageKey(source, id))));
+    if (keys.length === 0) return;
+    if (this.storage.deleteFavorites) {
+      await this.storage.deleteFavorites(userName, keys);
+    } else {
+      await Promise.all(keys.map((key) => this.storage.deleteFavorite(userName, key)));
+    }
+  }
+
   async isFavorited(
     userName: string,
     source: string,

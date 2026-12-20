@@ -28,6 +28,7 @@ function ensureStringArray(value: any[]): string[] {
 
 // 内存锁：用于防止同一用户的并发播放记录操作（迁移、清理等）
 const playRecordLocks = new Map<string, Promise<void>>();
+const favoriteMigrationLocks = new Map<string, Promise<void>>();
 
 // 抽象基类，包含所有通用的Redis操作逻辑
 export abstract class BaseRedisStorage implements IStorage {
@@ -52,27 +53,27 @@ export abstract class BaseRedisStorage implements IStorage {
     this.client = {
       hSet: (key: string, ...args: any[]) => {
         if (args.length === 1) {
-          return this.adapter.hSet(key, args[0]);
+          return this.withRetry(() => this.adapter.hSet(key, args[0]));
         }
-        return this.adapter.hSet(key, args[0], args[1]);
+        return this.withRetry(() => this.adapter.hSet(key, args[0], args[1]));
       },
       hset: (key: string, ...args: any[]) => {
         if (args.length === 1) {
-          return this.adapter.hSet(key, args[0]);
+          return this.withRetry(() => this.adapter.hSet(key, args[0]));
         }
-        return this.adapter.hSet(key, args[0], args[1]);
+        return this.withRetry(() => this.adapter.hSet(key, args[0], args[1]));
       },
-      hGet: (key: string, field: string) => this.adapter.hGet(key, field),
-      hget: (key: string, field: string) => this.adapter.hGet(key, field),
-      hGetAll: (key: string) => this.adapter.hGetAll(key),
-      hgetall: (key: string) => this.adapter.hGetAll(key),
+      hGet: (key: string, field: string) => this.withRetry(() => this.adapter.hGet(key, field)),
+      hget: (key: string, field: string) => this.withRetry(() => this.adapter.hGet(key, field)),
+      hGetAll: (key: string) => this.withRetry(() => this.adapter.hGetAll(key)),
+      hgetall: (key: string) => this.withRetry(() => this.adapter.hGetAll(key)),
       zAdd: (key: string, member: { score: number; value: string }) =>
-        this.adapter.zAdd(key, member),
+        this.withRetry(() => this.adapter.zAdd(key, member)),
       zadd: (key: string, member: { score: number; value: string }) =>
-        this.adapter.zAdd(key, member),
-      set: (key: string, value: string) => this.adapter.set(key, value),
-      get: (key: string) => this.adapter.get(key),
-      del: (...keys: string[]) => this.adapter.del(keys),
+        this.withRetry(() => this.adapter.zAdd(key, member)),
+      set: (key: string, value: string) => this.withRetry(() => this.adapter.set(key, value)),
+      get: (key: string) => this.withRetry(() => this.adapter.get(key)),
+      del: (...keys: string[]) => this.withRetry(() => this.adapter.del(keys)),
     };
   }
 
@@ -354,10 +355,18 @@ export abstract class BaseRedisStorage implements IStorage {
     );
   }
 
+  async deleteFavorites(userName: string, keys: string[]): Promise<void> {
+    const uniqueKeys = Array.from(new Set(keys)).filter(Boolean);
+    for (let i = 0; i < uniqueKeys.length; i += 200) {
+      const chunk = uniqueKeys.slice(i, i + 200);
+      await this.withRetry(() => this.adapter.hDel(this.favHashKey(userName), ...chunk));
+    }
+  }
+
   // 迁移收藏：从旧的多key结构迁移到新的hash结构
   async migrateFavorites(userName: string): Promise<void> {
-    // 检查是否已有正在进行的迁移
-    const existingMigration = playRecordLocks.get(userName);
+    // 收藏迁移必须与播放记录迁移使用不同的锁。
+    const existingMigration = favoriteMigrationLocks.get(userName);
     if (existingMigration) {
       console.log(`用户 ${userName} 的收藏正在迁移中，等待完成...`);
       await existingMigration;
@@ -366,13 +375,13 @@ export abstract class BaseRedisStorage implements IStorage {
 
     // 创建新的迁移Promise
     const migrationPromise = this.doFavoriteMigration(userName);
-    playRecordLocks.set(userName, migrationPromise);
+    favoriteMigrationLocks.set(userName, migrationPromise);
 
     try {
       await migrationPromise;
     } finally {
       // 迁移完成后清除锁
-      playRecordLocks.delete(userName);
+      favoriteMigrationLocks.delete(userName);
     }
   }
 
@@ -1225,12 +1234,10 @@ export abstract class BaseRedisStorage implements IStorage {
     email?: string;
     emailNotifications?: boolean;
   } | null> {
-    // 先从缓存获取
-    const cached = userInfoCache?.get(userName);
-    if (cached) {
-      return cached;
-    }
+    return userInfoCache.getOrLoad(userName, () => this.loadUserInfoV2(userName));
+  }
 
+  private async loadUserInfoV2(userName: string) {
     const userInfoRaw = await this.withRetry(() =>
       this.adapter.hGetAll(this.userInfoKey(userName))
     );
@@ -1277,8 +1284,6 @@ export abstract class BaseRedisStorage implements IStorage {
           // 即使插入失败，仍然返回默认信息
         }
 
-        // 缓存站长信息
-        userInfoCache?.set(userName, ownerInfo);
         return ownerInfo;
       }
       return null;
@@ -1307,9 +1312,6 @@ export abstract class BaseRedisStorage implements IStorage {
     if (userName === process.env.USERNAME) {
       userInfo.role = 'owner';
     }
-
-    // 写入缓存
-    userInfoCache?.set(userName, userInfo);
 
     return userInfo;
   }

@@ -212,18 +212,16 @@ export async function DELETE(request: NextRequest) {
         }
         parsed.push([source, id]);
       }
-      await Promise.all(
-        parsed.map(([source, id]) => db.deleteFavorite(username, source, id))
-      );
+      await db.deleteFavorites(username, parsed);
     } else {
       // 清空全部
       const all = await db.getAllFavorites(username);
-      await Promise.all(
-        Object.keys(all).map(async (k) => {
-          const [s, i] = k.split('+');
-          if (s && i) await db.deleteFavorite(username, s, i);
-        })
-      );
+      const entries: Array<[string, string]> = [];
+      for (const k of Object.keys(all)) {
+        const [s, i] = k.split('+');
+        if (s && i) entries.push([s, i]);
+      }
+      await db.deleteFavorites(username, entries);
     }
 
     return NextResponse.json({ success: true }, { status: 200 });

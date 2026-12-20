@@ -9,11 +9,19 @@ interface CachedUserInfo {
   enabledApis?: string[];
   created_at: number;
   playrecord_migrated?: boolean;
+  favorite_migrated?: boolean;
+  skip_migrated?: boolean;
+  last_movie_request_time?: number;
+  email?: string;
+  emailNotifications?: boolean;
   cachedAt: number;
 }
 
+type UserInfo = Omit<CachedUserInfo, 'cachedAt'>;
+
 class UserInfoCache {
   private cache: Map<string, CachedUserInfo> = new Map();
+  private pending = new Map<string, Promise<UserInfo | null>>();
   private readonly TTL = 30 * 1000; // Keep permission changes bounded.
 
   get(username: string): CachedUserInfo | null {
@@ -29,7 +37,26 @@ class UserInfoCache {
     return cached;
   }
 
-  set(username: string, userInfo: Omit<CachedUserInfo, 'cachedAt'>): void {
+  // Coalesce concurrent cold reads without extending the existing permission TTL.
+  async getOrLoad(username: string, load: () => Promise<UserInfo | null>): Promise<UserInfo | null> {
+    const cached = this.get(username);
+    if (cached) return cached;
+    const existing = this.pending.get(username);
+    if (existing) return existing;
+
+    const task = Promise.resolve().then(load);
+    this.pending.set(username, task);
+    try {
+      const info = await task;
+      // A concurrent admin update/delete invalidates in-flight reads as well.
+      if (info && this.pending.get(username) === task) this.set(username, info);
+      return info;
+    } finally {
+      if (this.pending.get(username) === task) this.pending.delete(username);
+    }
+  }
+
+  set(username: string, userInfo: UserInfo): void {
     if(this.cache.size>=256&&!this.cache.has(username)){const first=this.cache.keys().next().value;if(first!==undefined)this.cache.delete(first);}
     this.cache.set(username, {
       ...userInfo,
@@ -39,10 +66,12 @@ class UserInfoCache {
 
   delete(username: string): void {
     this.cache.delete(username);
+    this.pending.delete(username);
   }
 
   clear(): void {
     this.cache.clear();
+    this.pending.clear();
   }
 
   // 清理过期的缓存
@@ -76,6 +105,10 @@ class OwnerExistenceCache {
   }
 
   set(ownerUsername: string, exists: boolean): void {
+    if (this.cache.size >= 16 && !this.cache.has(ownerUsername)) {
+      const first = this.cache.keys().next().value;
+      if (first !== undefined) this.cache.delete(first);
+    }
     this.cache.set(ownerUsername, {
       exists,
       cachedAt: Date.now(),
@@ -110,10 +143,6 @@ if (!_userInfoCache) {
   _userInfoCache = new UserInfoCache();
   (global as any)[globalKey] = _userInfoCache;
 
-  // 每分钟清理一次过期缓存
-  setInterval(() => {
-    _userInfoCache?.cleanup();
-  }, 60 * 1000);
 }
 
 export const userInfoCache = _userInfoCache as UserInfoCache;
@@ -125,10 +154,6 @@ if (!_ownerExistenceCache) {
   _ownerExistenceCache = new OwnerExistenceCache();
   (global as any)[ownerExistenceGlobalKey] = _ownerExistenceCache;
 
-  // 每分钟清理一次过期缓存
-  setInterval(() => {
-    _ownerExistenceCache?.cleanup();
-  }, 60 * 1000);
 }
 
 export const ownerExistenceCache = _ownerExistenceCache as OwnerExistenceCache;

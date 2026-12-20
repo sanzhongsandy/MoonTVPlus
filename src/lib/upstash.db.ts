@@ -32,23 +32,24 @@ async function withRetry<T>(
       return await operation();
     } catch (err: any) {
       const isLastAttempt = i === maxRetries - 1;
+      const message = String(err?.message || '');
+      const code = err?.code || err?.cause?.code;
       const isConnectionError =
-        err.message?.includes('Connection') ||
-        err.message?.includes('ECONNREFUSED') ||
-        err.message?.includes('ENOTFOUND') ||
-        err.name === 'AbortError' ||
-        err.name === 'TimeoutError' ||
-        err.message?.includes('Aborted') ||
-        err.message?.includes('Timeout') ||
-        err.code === 'ECONNRESET' ||
-        err.code === 'EPIPE' ||
-        err.name === 'UpstashError';
+        /Connection|ECONNREFUSED|ENOTFOUND|Aborted|Timeout|fetch failed|Failed to fetch|NetworkError/i.test(message) ||
+        err?.name === 'AbortError' ||
+        err?.name === 'TimeoutError' ||
+        code === 'ECONNRESET' ||
+        code === 'ECONNREFUSED' ||
+        code === 'ETIMEDOUT' ||
+        code === 'ENOTFOUND' ||
+        code === 'EPIPE' ||
+        err?.name === 'UpstashError';
 
       if (isConnectionError && !isLastAttempt) {
         console.log(
           `Upstash Redis operation failed, retrying... (${i + 1}/${maxRetries})`
         );
-        console.error('Error:', err.message);
+        console.error('Error:', message);
 
         // 等待一段时间后重试
         await new Promise((resolve) => setTimeout(resolve, 1000 * (i + 1)));
@@ -90,12 +91,8 @@ function getUpstashRedisClient(): Redis {
       url: upstashUrl,
       token: upstashToken,
       signal: createUpstashAbortSignal,
-      // 可选配置
-      retry: {
-        retries: UPSTASH_MAX_RETRIES,
-        backoff: (retryCount: number) =>
-          Math.min(500 * Math.pow(2, retryCount), 5000),
-      },
+      // BaseRedisStorage already retries operations; avoid nested retry loops.
+      retry: false,
     });
 
     console.log('Upstash Redis client created successfully');

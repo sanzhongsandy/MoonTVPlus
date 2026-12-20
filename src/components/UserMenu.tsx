@@ -252,7 +252,6 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
 
   const defaultHomeModules: HomeModule[] = [
     { id: 'hotMovies', name: '热门电影', enabled: true, order: 0 },
-    { id: 'hotDuanju', name: '热播短剧', enabled: true, order: 1 },
     { id: 'hotTvShows', name: '热门剧集', enabled: true, order: 3 },
     { id: 'hotVarietyShows', name: '热门综艺', enabled: true, order: 4 },
     { id: 'upcomingContent', name: '即将上映', enabled: true, order: 5 },
@@ -604,7 +603,7 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
       const savedHomeModules = localStorage.getItem('homeModules');
       if (savedHomeModules !== null) {
         try {
-          setHomeModules(JSON.parse(savedHomeModules).filter((module:{id:string})=>module.id!=='bangumiCalendar'));
+          setHomeModules(JSON.parse(savedHomeModules).filter((module:{id:string})=>module.id!=='bangumiCalendar' && module.id!=='hotDuanju'));
         } catch (error) {
           console.error('解析首页模块配置失败:', error);
         }
@@ -1955,7 +1954,7 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
         case 'homeModules':
           try {
             const parsed = JSON.parse(value);
-            if (Array.isArray(parsed)) setHomeModules(parsed.filter((module:{id:string})=>module.id!=='bangumiCalendar'));
+            if (Array.isArray(parsed)) setHomeModules(parsed.filter((module:{id:string})=>module.id!=='bangumiCalendar' && module.id!=='hotDuanju'));
           } catch {
             // 忽略解析失败
           }

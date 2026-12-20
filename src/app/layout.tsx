@@ -14,8 +14,7 @@ import { getConfig } from '@/lib/config';
 import { getUserFeatureAccess } from '@/lib/permissions';
 import { listEnabledSourceScripts } from '@/lib/source-script';
 
-import { DownloadBubble } from '../components/DownloadBubble';
-import { DownloadPanel } from '../components/DownloadPanel';
+import DownloadOverlay from '../components/DownloadOverlay';
 import { GlobalErrorIndicator } from '../components/GlobalErrorIndicator';
 import RouteScrollReset from '../components/RouteScrollReset';
 import { SiteProvider } from '../components/SiteProvider';
@@ -109,8 +108,6 @@ export default async function RootLayout({
     process.env.NEXT_PUBLIC_BANGUMI_IMAGE_BASE_URL ||
     process.env.BANGUMI_IMAGE_BASE_URL ||
     '';
-  let openListEnabled = false;
-  let embyEnabled = false;
   let loginBackgroundImage = '';
   let registerBackgroundImage = '';
   let homeBackgroundImage = '';
@@ -196,19 +193,6 @@ export default async function RootLayout({
     // 高级推荐功能配置：存在已启用视频源脚本时显示
     advancedRecommendationEnabled =
       (await listEnabledSourceScripts()).length > 0;
-    // 检查是否启用了 OpenList 功能
-    openListEnabled = !!(
-      config.OpenListConfig?.Enabled &&
-      config.OpenListConfig?.URL &&
-      config.OpenListConfig?.Username &&
-      config.OpenListConfig?.Password
-    );
-    // 检查是否启用了 Emby 功能（支持多源）
-    embyEnabled = !!(
-      config.EmbyConfig?.Sources &&
-      config.EmbyConfig.Sources.length > 0 &&
-      config.EmbyConfig.Sources.some((s) => s.enabled && s.ServerURL)
-    );
     localSettingsSyncMode =
       config.SiteConfig?.LocalSettingsSyncMode === 'manual' ||
       config.SiteConfig?.LocalSettingsSyncMode === 'auto'
@@ -345,8 +329,7 @@ export default async function RootLayout({
               <DownloadProvider>
                 {children}
                 <GlobalErrorIndicator />
-                <DownloadBubble />
-                <DownloadPanel />
+                <DownloadOverlay />
               </DownloadProvider>
               </TVSessionProvider>
           </SiteProvider>

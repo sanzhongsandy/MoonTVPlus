@@ -13,7 +13,18 @@ type Payload = { items: TVItem[]; nextPage: number | null; updatedAt: number };
 const cache = new Map<string, { value: Payload; expires: number }>();
 const pending = new Map<string, Promise<Payload>>();
 const FRESH=6*3600000, RETAIN=7*86400;
-function catalogueRedis(){const url=process.env.UPSTASH_URL,token=process.env.UPSTASH_TOKEN;if(!url||!token)return null;try{if(new URL(url).protocol!=='https:')return null;return new Redis({url,token,signal:()=>AbortSignal.timeout(1800)});}catch{return null;}}
+let catalogueClient: Redis | null = null;
+function catalogueRedis(){
+  if (catalogueClient) return catalogueClient;
+  const url=process.env.UPSTASH_URL,token=process.env.UPSTASH_TOKEN;
+  if(!url||!token)return null;
+  try {
+    if(new URL(url).protocol!=='https:')return null;
+    // Optional cache: keep its short timeout and fall back rather than retrying.
+    catalogueClient = new Redis({url,token,signal:()=>AbortSignal.timeout(1800),retry:false});
+    return catalogueClient;
+  } catch {return null;}
+}
 function remember(key:string,value:Payload){if(cache.size>=120){const oldest=cache.keys().next().value;if(oldest!==undefined)cache.delete(oldest);}cache.set(key,{value,expires:value.updatedAt+FRESH});}
 
 
@@ -37,11 +48,11 @@ export async function GET(request: NextRequest) {
     let task = pending.get(cacheKey);
     if (!task) {
       task = (async () => {
-        const { SiteConfig: site } = await getConfig();
         const redis=catalogueRedis();
         const storageKey='samtv:tv:catalogue:v1:'+cacheKey;
         if(redis){try{const saved=await redis.get<Payload>(storageKey);if(saved&&Array.isArray(saved.items)&&Number.isFinite(saved.updatedAt)&&Date.now()-saved.updatedAt<RETAIN*1000){stale=saved;remember(cacheKey,saved);if(Date.now()-saved.updatedAt<FRESH)return saved;}}catch{/* optional shared cache */}}
         const persist=async(value:Payload)=>{if(!value.items.length&&stale?.items.length)return stale;remember(cacheKey,value);if(redis&&value.items.length){try{await redis.set(storageKey,value,{ex:RETAIN});}catch{/* local fallback */}}return value;};
+        const { SiteConfig: site } = await getConfig();
         if(category.douban&&category.kind!=='all'){
           const kind=category.kind;
           const mode=site.DoubanProxyType;

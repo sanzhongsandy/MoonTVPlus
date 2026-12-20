@@ -75,6 +75,7 @@ export interface IStorage {
   setFavorite(userName: string, key: string, favorite: Favorite): Promise<void>;
   getAllFavorites(userName: string): Promise<{ [key: string]: Favorite }>;
   deleteFavorite(userName: string, key: string): Promise<void>;
+  deleteFavorites?(userName: string, keys: string[]): Promise<void>;
   // 迁移收藏
   migrateFavorites(userName: string): Promise<void>;
 
