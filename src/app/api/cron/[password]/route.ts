@@ -7,9 +7,6 @@ import { fetchConfigSubscription } from '@/lib/config-subscription';
 import { db, getStorage } from '@/lib/db';
 import { hasFavoriteTitleChanged } from '@/lib/favorite-title';
 import { fetchVideoDetail } from '@/lib/fetchVideoDetail';
-import { MangaChapter, MangaShelfItem } from '@/lib/manga.types';
-import { startOpenListRefresh } from '@/lib/openlist-refresh';
-import { SuwayomiClient } from '@/lib/suwayomi.client';
 import { SearchResult } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -99,7 +96,6 @@ async function cronJob() {
 
   // 其余任务并行执行
   await Promise.all([
-    refreshOpenList(),
     refreshRecordAndFavorites(),
   ]);
 }
@@ -140,14 +136,6 @@ async function refreshConfig() {
       config = refineConfig(config);
       await db.saveAdminConfig(config);
 
-      // 清除短剧视频源缓存（因为配置文件可能包含新的视频源）
-      try {
-        await db.deleteGlobalValue('duanju');
-        console.log('已清除短剧视频源缓存');
-      } catch (error) {
-        console.error('清除短剧视频源缓存失败:', error);
-        // 不影响主流程，继续执行
-      }
     } catch (e) {
       console.error('刷新配置失败:', e);
     }
@@ -168,7 +156,7 @@ async function refreshRecordAndFavorites() {
 
     // 检查是否应该跳过该源
     const shouldSkipSource = (source: string): boolean => {
-      if (source === 'xiaoya' || source.startsWith('live') || source.startsWith('tvbox:')) return true;
+      if (source === 'xiaoya' || source === 'openlist' || source.startsWith('emby') || source.startsWith('live') || source.startsWith('tvbox:')) return true;
       if (includeSpecialSources) {
         return false; // 如果开启了包含特殊源，则不跳过任何源
       }
@@ -178,12 +166,6 @@ async function refreshRecordAndFavorites() {
 
     // 函数级缓存：key 为 `${source}+${id}`，值为 Promise<VideoDetail | null>
     const detailCache = new Map<string, Promise<SearchResult | null>>();
-    const mangaDetailCache = new Map<
-      string,
-      Promise<{ chapters: MangaChapter[]; shelfItem: Partial<MangaShelfItem> } | null>
-    >();
-    const suwayomiClient = new SuwayomiClient();
-
     // 获取详情 Promise（带缓存和错误处理）
     const getDetail = async (
       source: string,
@@ -209,55 +191,6 @@ async function refreshRecordAndFavorites() {
             return null;
           });
         detailCache.set(key, promise);
-      }
-      return promise;
-    };
-
-    const getMangaDetail = async (
-      item: MangaShelfItem
-    ): Promise<{ chapters: MangaChapter[]; shelfItem: Partial<MangaShelfItem> } | null> => {
-      const key = `${item.sourceId}+${item.mangaId}`;
-      let promise = mangaDetailCache.get(key);
-      if (!promise) {
-        promise = suwayomiClient
-          .getMangaDetail({
-            mangaId: item.mangaId,
-            sourceId: item.sourceId,
-            title: item.title,
-            cover: item.cover,
-            sourceName: item.sourceName,
-            description: item.description,
-            author: item.author,
-            status: item.status,
-          })
-          .then((detail) => {
-            const chapters = [...(detail.chapters || [])].sort((a, b) => {
-              const diff = (a.chapterNumber || 0) - (b.chapterNumber || 0);
-              if (diff !== 0) return diff;
-              return a.id.localeCompare(b.id);
-            });
-
-            const latestChapter = chapters[chapters.length - 1];
-            return {
-              chapters,
-              shelfItem: {
-                title: detail.title || item.title,
-                cover: detail.cover || item.cover,
-                description: detail.description || item.description,
-                author: detail.author || item.author,
-                status: detail.status || item.status,
-                latestChapterId: latestChapter?.id,
-                latestChapterName: latestChapter?.name,
-                latestChapterCount: chapters.length,
-              },
-            };
-          })
-          .catch((err) => {
-            console.error(`获取漫画详情失败 (${key}):`, err);
-            mangaDetailCache.delete(key);
-            return null;
-          });
-        mangaDetailCache.set(key, promise);
       }
       return promise;
     };
@@ -431,99 +364,6 @@ async function refreshRecordAndFavorites() {
         console.error(`获取用户收藏失败 (${user}):`, err);
       }
 
-      // 漫画书架
-      try {
-        const shelf = await db.getAllMangaShelf(user);
-        const totalShelfItems = Object.keys(shelf).length;
-        let processedShelfItems = 0;
-        const now = Date.now();
-
-        for (const [key, item] of Object.entries(shelf)) {
-          try {
-            const detail = await getMangaDetail(item);
-            if (!detail) {
-              continue;
-            }
-
-            const latestChapterCount = detail.chapters.length;
-            const previousChapterCount = item.latestChapterCount;
-            const latestChapterId = detail.shelfItem.latestChapterId;
-            const latestChapterName = detail.shelfItem.latestChapterName;
-            const baseItem: MangaShelfItem = {
-              ...item,
-              ...detail.shelfItem,
-            };
-
-            if (!latestChapterId || latestChapterCount <= 0) {
-              await db.saveMangaShelf(user, item.sourceId, item.mangaId, {
-                ...baseItem,
-                unreadChapterCount: item.unreadChapterCount ?? 0,
-              });
-              processedShelfItems++;
-              continue;
-            }
-
-            // 首次为老数据补齐基线，不触发通知
-            if (!previousChapterCount || !item.latestChapterId) {
-              await db.saveMangaShelf(user, item.sourceId, item.mangaId, {
-                ...baseItem,
-                latestChapterId,
-                latestChapterName,
-                latestChapterCount,
-                unreadChapterCount: item.unreadChapterCount ?? 0,
-              });
-              processedShelfItems++;
-              continue;
-            }
-
-            const addedChapters = latestChapterCount - previousChapterCount;
-            const hasNewChapters = addedChapters > 0 && latestChapterId !== item.latestChapterId;
-            const nextUnreadChapterCount = hasNewChapters
-              ? Math.max((item.unreadChapterCount || 0) + addedChapters, 0)
-              : item.unreadChapterCount ?? 0;
-
-            const nextItem: MangaShelfItem = {
-              ...baseItem,
-              latestChapterId,
-              latestChapterName,
-              latestChapterCount,
-              unreadChapterCount: nextUnreadChapterCount,
-            };
-
-            if (hasNewChapters) {
-              await storage.addNotification(user, {
-                id: `manga_update_${item.sourceId}_${item.mangaId}_${now}`,
-                type: 'manga_update',
-                title: '漫画更新',
-                message: `《${item.title}》新增 ${addedChapters} 话，已更新至 ${latestChapterName || '最新章节'}`,
-                timestamp: now,
-                read: false,
-                metadata: {
-                  sourceId: item.sourceId,
-                  mangaId: item.mangaId,
-                  title: item.title,
-                  cover: detail.shelfItem.cover || item.cover,
-                  sourceName: item.sourceName,
-                  latestChapterId,
-                  latestChapterName,
-                  unreadChapterCount: nextUnreadChapterCount,
-                },
-              });
-
-            }
-
-            await db.saveMangaShelf(user, item.sourceId, item.mangaId, nextItem);
-            processedShelfItems++;
-          } catch (err) {
-            console.error(`处理漫画书架失败 (${key}):`, err);
-          }
-        }
-
-        console.log(`漫画书架处理完成: ${processedShelfItems}/${totalShelfItems}`);
-
-      } catch (err) {
-        console.error(`获取用户漫画书架失败 (${user}):`, err);
-      }
     };
 
     // 分批并行处理用户，避免并发过高
@@ -540,55 +380,3 @@ async function refreshRecordAndFavorites() {
     console.error('刷新播放记录/收藏任务启动失败', err);
   }
 }
-
-async function refreshOpenList() {
-  try {
-    const config = await getConfig();
-    const openListConfig = config.OpenListConfig;
-
-    // 检查功能是否启用
-    if (!openListConfig || !openListConfig.Enabled) {
-      console.log('跳过 OpenList 扫描：功能未启用');
-      return;
-    }
-
-    // 检查是否配置了 OpenList 和定时扫描
-    if (!openListConfig.URL || !openListConfig.Username || !openListConfig.Password) {
-      console.log('跳过 OpenList 扫描：未配置');
-      return;
-    }
-
-    const scanInterval = openListConfig.ScanInterval || 0;
-    if (scanInterval === 0) {
-      console.log('跳过 OpenList 扫描：定时扫描已关闭');
-      return;
-    }
-
-    // 检查间隔时间是否满足最低要求（60分钟）
-    if (scanInterval < 60) {
-      console.log(`跳过 OpenList 扫描：间隔时间 ${scanInterval} 分钟小于最低要求 60 分钟`);
-      return;
-    }
-
-    // 检查上次扫描时间
-    const lastRefreshTime = openListConfig.LastRefreshTime || 0;
-    const now = Date.now();
-    const timeSinceLastRefresh = now - lastRefreshTime;
-    const intervalMs = scanInterval * 60 * 1000;
-
-    if (timeSinceLastRefresh < intervalMs) {
-      const remainingMinutes = Math.ceil((intervalMs - timeSinceLastRefresh) / 60000);
-      console.log(`跳过 OpenList 扫描：距离上次扫描仅 ${Math.floor(timeSinceLastRefresh / 60000)} 分钟，还需等待 ${remainingMinutes} 分钟`);
-      return;
-    }
-
-    console.log(`开始 OpenList 定时扫描（间隔: ${scanInterval} 分钟）`);
-
-    // 直接调用扫描函数（立即扫描模式，不清空 metainfo）
-    const { taskId } = await startOpenListRefresh(false);
-    console.log('OpenList 定时扫描已启动，任务ID:', taskId);
-  } catch (err) {
-    console.error('OpenList 定时扫描失败:', err);
-  }
-}
-

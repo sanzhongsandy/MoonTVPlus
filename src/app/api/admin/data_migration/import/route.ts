@@ -81,20 +81,8 @@ export async function POST(req: NextRequest) {
     }
 
     const importUsernames = Object.keys(importData.data.userData || {});
-    const backupHasMangaData = importUsernames.some((name) => Object.prototype.hasOwnProperty.call(importData.data.userData?.[name] || {}, 'mangaData'));
     const backupHasBookData = importUsernames.some((name) => Object.prototype.hasOwnProperty.call(importData.data.userData?.[name] || {}, 'bookData'));
-    const preserveMangaData = !backupHasMangaData;
     const preserveBookData = !backupHasBookData;
-
-    const preservedMangaData = preserveMangaData
-      ? Object.fromEntries(await Promise.all(importUsernames.map(async (name) => ([
-          name,
-          {
-            mangaShelf: await db.getAllMangaShelf(name),
-            mangaReadRecords: await db.getAllMangaReadRecords(name),
-          },
-        ]))))
-      : {};
 
     const preservedBookData = preserveBookData
       ? Object.fromEntries(await Promise.all(importUsernames.map(async (name) => ([
@@ -121,15 +109,6 @@ export async function POST(req: NextRequest) {
     importData.data.adminConfig = configSelfCheck(importData.data.adminConfig);
     await db.saveAdminConfig(importData.data.adminConfig);
     await setCachedConfig(importData.data.adminConfig);
-
-    // 清除短剧视频源缓存（因为导入的配置可能包含不同的视频源）
-    try {
-      await db.deleteGlobalValue('duanju');
-      console.log('已清除短剧视频源缓存');
-    } catch (error) {
-      console.error('清除短剧视频源缓存失败:', error);
-      // 不影响主流程，继续执行
-    }
 
     // 导入用户数据和user:info
     const userData = importData.data.userData;
@@ -399,26 +378,6 @@ export async function POST(req: NextRequest) {
               }
             })(),
 
-            // 导入漫画书架 / 阅读记录
-            (async () => {
-              if (!backupHasMangaData) return;
-              const mangaShelfEntries = Object.entries((user.mangaData?.shelf || preservedMangaData[username]?.mangaShelf || {}));
-              for (let j = 0; j < mangaShelfEntries.length; j += DATA_BATCH_SIZE) {
-                const batch = mangaShelfEntries.slice(j, j + DATA_BATCH_SIZE);
-                await Promise.all(
-                  batch.map(([, item]: [string, any]) => db.saveMangaShelf(username, item.sourceId, item.mangaId, item))
-                );
-              }
-
-              const mangaReadEntries = Object.entries((user.mangaData?.readRecords || preservedMangaData[username]?.mangaReadRecords || {}));
-              for (let j = 0; j < mangaReadEntries.length; j += DATA_BATCH_SIZE) {
-                const batch = mangaReadEntries.slice(j, j + DATA_BATCH_SIZE);
-                await Promise.all(
-                  batch.map(([, record]: [string, any]) => db.saveMangaReadRecord(username, record.sourceId, record.mangaId, record))
-                );
-              }
-            })(),
-
             // 导入电子书书架 / 阅读记录
             (async () => {
               if (!backupHasBookData) return;
@@ -470,7 +429,6 @@ export async function POST(req: NextRequest) {
       message: '数据导入成功',
       importedUsers: Object.keys(userData).length,
       importedUsersV2: importData.data.usersV2?.length || 0,
-      importedMangaData: backupHasMangaData,
       importedBookData: backupHasBookData,
       timestamp: importData.timestamp,
       serverVersion: typeof importData.serverVersion === 'string' ? importData.serverVersion : '未知版本'

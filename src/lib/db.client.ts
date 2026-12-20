@@ -17,7 +17,6 @@
 import { getAuthInfoFromBrowserCookie, clearAuthCookie } from './auth';
 import { normalizeEpisodeFilterConfig } from './episode-filter';
 import { filterUnfinishedPlayRecords, isFinishedPlayRecord } from './play-record-completion';
-import { MangaReadRecord, MangaShelfItem } from './manga.types';
 import {
   filterRecordsBySpecialSourceContext,
   isSpecialSourceContext,
@@ -127,8 +126,8 @@ interface CacheData<T> {
 interface UserCacheStore {
   playRecords?: CacheData<Record<string, PlayRecord>>;
   favorites?: CacheData<Record<string, Favorite>>;
-  mangaShelf?: CacheData<Record<string, MangaShelfItem>>;
-  mangaReadRecords?: CacheData<Record<string, MangaReadRecord>>;
+
+
   searchHistory?: CacheData<string[]>;
   skipConfigs?: CacheData<Record<string, SkipConfig>>;
   danmakuFilterConfig?: CacheData<DanmakuFilterConfig>;
@@ -157,8 +156,6 @@ export function isLiveAutoSpeedTestEnabled(): boolean {
 }
 
 const FAVORITES_KEY = 'moontv_favorites';
-const MANGA_SHELF_KEY = 'moontv_manga_shelf';
-const MANGA_HISTORY_KEY = 'moontv_manga_history';
 const DEFAULT_MAX_MANGA_HISTORY_RECORDS = 100;
 const DEFAULT_MAX_MANGA_HISTORY_THRESHOLD =
   DEFAULT_MAX_MANGA_HISTORY_RECORDS + 10;
@@ -307,16 +304,6 @@ class HybridCacheManager {
       delete cache.favorites;
     }
 
-    if (cache.mangaShelf && now - cache.mangaShelf.timestamp > maxAge) {
-      delete cache.mangaShelf;
-    }
-
-    if (
-      cache.mangaReadRecords &&
-      now - cache.mangaReadRecords.timestamp > maxAge
-    ) {
-      delete cache.mangaReadRecords;
-    }
   }
 
   /**
@@ -408,52 +395,6 @@ class HybridCacheManager {
 
     const userCache = this.getUserCache(username);
     userCache.favorites = this.createCacheData(data);
-    this.saveUserCache(username, userCache);
-  }
-
-  getCachedMangaShelf(): Record<string, MangaShelfItem> | null {
-    const username = this.getCurrentUsername();
-    if (!username) return null;
-
-    const userCache = this.getUserCache(username);
-    const cached = userCache.mangaShelf;
-
-    if (cached && this.isCacheValid(cached)) {
-      return cached.data;
-    }
-
-    return null;
-  }
-
-  cacheMangaShelf(data: Record<string, MangaShelfItem>): void {
-    const username = this.getCurrentUsername();
-    if (!username) return;
-
-    const userCache = this.getUserCache(username);
-    userCache.mangaShelf = this.createCacheData(data);
-    this.saveUserCache(username, userCache);
-  }
-
-  getCachedMangaReadRecords(): Record<string, MangaReadRecord> | null {
-    const username = this.getCurrentUsername();
-    if (!username) return null;
-
-    const userCache = this.getUserCache(username);
-    const cached = userCache.mangaReadRecords;
-
-    if (cached && this.isCacheValid(cached)) {
-      return cached.data;
-    }
-
-    return null;
-  }
-
-  cacheMangaReadRecords(data: Record<string, MangaReadRecord>): void {
-    const username = this.getCurrentUsername();
-    if (!username) return;
-
-    const userCache = this.getUserCache(username);
-    userCache.mangaReadRecords = this.createCacheData(data);
     this.saveUserCache(username, userCache);
   }
 
@@ -640,9 +581,7 @@ async function handleDatabaseOperationFailure(
   dataType:
     | 'playRecords'
     | 'favorites'
-    | 'searchHistory'
-    | 'mangaShelf'
-    | 'mangaHistory',
+    | 'searchHistory',
   error: any
 ): Promise<void> {
   console.error(`数据库操作失败 (${dataType}):`, error);
@@ -656,20 +595,6 @@ async function handleDatabaseOperationFailure(
       case 'searchHistory': await syncSearchHistory(true); return;
       default: break;
     }
-    const owner = currentReadOwner();
-    await cacheManager.getOrCreateRequest('recovery-' + owner + '-' + dataType, async () => {
-      if (dataType === 'mangaShelf') {
-        const freshData = await fetchFromApi<Record<string, MangaShelfItem>>('/api/manga/shelf');
-        if (currentReadOwner() !== owner) return;
-        cacheManager.cacheMangaShelf(freshData);
-        window.dispatchEvent(new CustomEvent('mangaShelfUpdated', { detail: freshData }));
-      } else {
-        const freshData = await fetchFromApi<Record<string, MangaReadRecord>>('/api/manga/history');
-        if (currentReadOwner() !== owner) return;
-        cacheManager.cacheMangaReadRecords(freshData);
-        window.dispatchEvent(new CustomEvent('mangaHistoryUpdated', { detail: freshData }));
-      }
-    });
   } catch (refreshErr) {
     console.error(`刷新${dataType}缓存失败:`, refreshErr);
     triggerGlobalError(`刷新${dataType}缓存失败`);
@@ -953,45 +878,6 @@ function getCachedPlayRecordsSnapshotRaw(): Record<string, PlayRecord> {
   }
 }
 
-export function getCachedMangaReadRecordsSnapshot(): Record<
-  string,
-  MangaReadRecord
-> {
-  if (typeof window === 'undefined') {
-    return {};
-  }
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cachedRecords = cacheManager.getCachedMangaReadRecords();
-    if (cachedRecords) {
-      return cachedRecords;
-    }
-
-    try {
-      const username = getAuthInfoFromBrowserCookie()?.username;
-      if (!username) return {};
-
-      const raw = localStorage.getItem(`${CACHE_PREFIX}${username}`);
-      if (!raw) return {};
-
-      const userCache = JSON.parse(raw) as UserCacheStore;
-      return userCache.mangaReadRecords?.data || {};
-    } catch (err) {
-      console.error('读取用户漫画历史快照失败:', err);
-      return {};
-    }
-  }
-
-  try {
-    const raw = localStorage.getItem(MANGA_HISTORY_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Record<string, MangaReadRecord>;
-  } catch (err) {
-    console.error('读取本地漫画历史快照失败:', err);
-    return {};
-  }
-}
-
 /**
  * 保存播放记录。
  * 数据库存储模式下使用乐观更新：先更新缓存（立即生效），再异步同步到数据库。
@@ -1002,10 +888,6 @@ export async function savePlayRecord(
   record: PlayRecord
 ): Promise<void> {
   const key = generateStorageKey(source, id);
-  if (source.startsWith('tvbox:') && !record.line) {
-    const previous = getCachedPlayRecordsSnapshotRaw()[key];
-    if (previous?.line) record = { ...record, line: previous.line };
-  }
 
   const completed = isFinishedPlayRecord(record);
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
@@ -1073,9 +955,6 @@ export async function savePlayRecord(
 
   try {
     const allRecords = await getAllPlayRecordsRaw();
-    if (source.startsWith('tvbox:') && !record.line && allRecords[key]?.line) {
-      record = { ...record, line: allRecords[key].line };
-    }
     if (completed) delete allRecords[key];
     else allRecords[key] = record;
     localStorage.setItem(PLAY_RECORDS_KEY, JSON.stringify(allRecords));
@@ -1829,291 +1708,6 @@ export async function clearAllFavorites(): Promise<void> {
   await deleteFavorites(visibleKeys);
 }
 
-// ---------------- 漫画书架 / 历史 API ----------------
-
-export async function getAllMangaShelf(): Promise<
-  Record<string, MangaShelfItem>
-> {
-  if (typeof window === 'undefined') return {};
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cachedData = cacheManager.getCachedMangaShelf();
-    if (cachedData) {
-      fetchFromApi<Record<string, MangaShelfItem>>('/api/manga/shelf')
-        .then((freshData) => {
-          if (JSON.stringify(cachedData) !== JSON.stringify(freshData)) {
-            cacheManager.cacheMangaShelf(freshData);
-            window.dispatchEvent(
-              new CustomEvent('mangaShelfUpdated', { detail: freshData })
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('后台同步漫画书架失败:', err);
-        });
-      return cachedData;
-    }
-
-    try {
-      const freshData = await fetchFromApi<Record<string, MangaShelfItem>>(
-        '/api/manga/shelf'
-      );
-      cacheManager.cacheMangaShelf(freshData);
-      return freshData;
-    } catch (err) {
-      console.error('获取漫画书架失败:', err);
-      triggerGlobalError('获取漫画书架失败');
-      return {};
-    }
-  }
-
-  try {
-    const raw = localStorage.getItem(MANGA_SHELF_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Record<string, MangaShelfItem>;
-  } catch (err) {
-    console.error('读取漫画书架失败:', err);
-    triggerGlobalError('读取漫画书架失败');
-    return {};
-  }
-}
-
-export async function saveMangaShelf(
-  sourceId: string,
-  mangaId: string,
-  item: MangaShelfItem
-): Promise<void> {
-  const key = generateStorageKey(sourceId, mangaId);
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cached = cacheManager.getCachedMangaShelf() || {};
-    cached[key] = item;
-    cacheManager.cacheMangaShelf(cached);
-    window.dispatchEvent(
-      new CustomEvent('mangaShelfUpdated', { detail: cached })
-    );
-
-    try {
-      await fetchWithAuth('/api/manga/shelf', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, item }),
-      });
-    } catch (err) {
-      await handleDatabaseOperationFailure('mangaShelf', err);
-      throw err;
-    }
-    return;
-  }
-
-  const allItems = await getAllMangaShelf();
-  allItems[key] = item;
-  localStorage.setItem(MANGA_SHELF_KEY, JSON.stringify(allItems));
-  window.dispatchEvent(
-    new CustomEvent('mangaShelfUpdated', { detail: allItems })
-  );
-}
-
-export async function deleteMangaShelf(
-  sourceId: string,
-  mangaId: string
-): Promise<void> {
-  const key = generateStorageKey(sourceId, mangaId);
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cached = cacheManager.getCachedMangaShelf() || {};
-    delete cached[key];
-    cacheManager.cacheMangaShelf(cached);
-    window.dispatchEvent(
-      new CustomEvent('mangaShelfUpdated', { detail: cached })
-    );
-
-    try {
-      await fetchWithAuth(`/api/manga/shelf?key=${encodeURIComponent(key)}`, {
-        method: 'DELETE',
-      });
-    } catch (err) {
-      await handleDatabaseOperationFailure('mangaShelf', err);
-      throw err;
-    }
-    return;
-  }
-
-  const allItems = await getAllMangaShelf();
-  delete allItems[key];
-  localStorage.setItem(MANGA_SHELF_KEY, JSON.stringify(allItems));
-  window.dispatchEvent(
-    new CustomEvent('mangaShelfUpdated', { detail: allItems })
-  );
-}
-
-export async function clearAllMangaShelf(): Promise<void> {
-  if (STORAGE_TYPE !== 'localstorage') {
-    cacheManager.cacheMangaShelf({});
-    window.dispatchEvent(new CustomEvent('mangaShelfUpdated', { detail: {} }));
-    try {
-      await fetchWithAuth('/api/manga/shelf', { method: 'DELETE' });
-    } catch (err) {
-      await handleDatabaseOperationFailure('mangaShelf', err);
-      throw err;
-    }
-    return;
-  }
-
-  localStorage.removeItem(MANGA_SHELF_KEY);
-  window.dispatchEvent(new CustomEvent('mangaShelfUpdated', { detail: {} }));
-}
-
-function trimMangaReadRecords(
-  records: Record<string, MangaReadRecord>
-): Record<string, MangaReadRecord> {
-  const entries = Object.entries(records);
-  if (entries.length <= DEFAULT_MAX_MANGA_HISTORY_THRESHOLD) return records;
-
-  return Object.fromEntries(
-    entries
-      .sort(([, a], [, b]) => b.saveTime - a.saveTime)
-      .slice(0, DEFAULT_MAX_MANGA_HISTORY_RECORDS)
-  );
-}
-
-export async function getAllMangaReadRecords(): Promise<
-  Record<string, MangaReadRecord>
-> {
-  if (typeof window === 'undefined') return {};
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cachedData = cacheManager.getCachedMangaReadRecords();
-    if (cachedData) {
-      fetchFromApi<Record<string, MangaReadRecord>>('/api/manga/history')
-        .then((freshData) => {
-          if (JSON.stringify(cachedData) !== JSON.stringify(freshData)) {
-            cacheManager.cacheMangaReadRecords(freshData);
-            window.dispatchEvent(
-              new CustomEvent('mangaHistoryUpdated', { detail: freshData })
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('后台同步漫画历史失败:', err);
-        });
-      return cachedData;
-    }
-
-    try {
-      const freshData = await fetchFromApi<Record<string, MangaReadRecord>>(
-        '/api/manga/history'
-      );
-      cacheManager.cacheMangaReadRecords(freshData);
-      return freshData;
-    } catch (err) {
-      console.error('获取漫画历史失败:', err);
-      triggerGlobalError('获取漫画历史失败');
-      return {};
-    }
-  }
-
-  try {
-    const raw = localStorage.getItem(MANGA_HISTORY_KEY);
-    if (!raw) return {};
-    return JSON.parse(raw) as Record<string, MangaReadRecord>;
-  } catch (err) {
-    console.error('读取漫画历史失败:', err);
-    triggerGlobalError('读取漫画历史失败');
-    return {};
-  }
-}
-
-export async function saveMangaReadRecord(
-  sourceId: string,
-  mangaId: string,
-  record: MangaReadRecord
-): Promise<void> {
-  const key = generateStorageKey(sourceId, mangaId);
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cached = cacheManager.getCachedMangaReadRecords() || {};
-    cached[key] = record;
-    const trimmedRecords = trimMangaReadRecords(cached);
-    cacheManager.cacheMangaReadRecords(trimmedRecords);
-    window.dispatchEvent(
-      new CustomEvent('mangaHistoryUpdated', { detail: trimmedRecords })
-    );
-
-    try {
-      await fetchWithAuth('/api/manga/history', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, record }),
-      });
-    } catch (err) {
-      await handleDatabaseOperationFailure('mangaHistory', err);
-      throw err;
-    }
-    return;
-  }
-
-  const allRecords = await getAllMangaReadRecords();
-  allRecords[key] = record;
-  const trimmedRecords = trimMangaReadRecords(allRecords);
-  localStorage.setItem(MANGA_HISTORY_KEY, JSON.stringify(trimmedRecords));
-  window.dispatchEvent(
-    new CustomEvent('mangaHistoryUpdated', { detail: trimmedRecords })
-  );
-}
-
-export async function deleteMangaReadRecord(
-  sourceId: string,
-  mangaId: string
-): Promise<void> {
-  const key = generateStorageKey(sourceId, mangaId);
-
-  if (STORAGE_TYPE !== 'localstorage') {
-    const cached = cacheManager.getCachedMangaReadRecords() || {};
-    delete cached[key];
-    cacheManager.cacheMangaReadRecords(cached);
-    window.dispatchEvent(
-      new CustomEvent('mangaHistoryUpdated', { detail: cached })
-    );
-
-    try {
-      await fetchWithAuth(`/api/manga/history?key=${encodeURIComponent(key)}`, {
-        method: 'DELETE',
-      });
-    } catch (err) {
-      await handleDatabaseOperationFailure('mangaHistory', err);
-      throw err;
-    }
-    return;
-  }
-
-  const allRecords = await getAllMangaReadRecords();
-  delete allRecords[key];
-  localStorage.setItem(MANGA_HISTORY_KEY, JSON.stringify(allRecords));
-  window.dispatchEvent(
-    new CustomEvent('mangaHistoryUpdated', { detail: allRecords })
-  );
-}
-
-export async function clearAllMangaReadRecords(): Promise<void> {
-  if (STORAGE_TYPE !== 'localstorage') {
-    cacheManager.cacheMangaReadRecords({});
-    window.dispatchEvent(
-      new CustomEvent('mangaHistoryUpdated', { detail: {} })
-    );
-    try {
-      await fetchWithAuth('/api/manga/history', { method: 'DELETE' });
-    } catch (err) {
-      await handleDatabaseOperationFailure('mangaHistory', err);
-      throw err;
-    }
-    return;
-  }
-
-  localStorage.removeItem(MANGA_HISTORY_KEY);
-  window.dispatchEvent(new CustomEvent('mangaHistoryUpdated', { detail: {} }));
-}
-
 // ---------------- 混合缓存辅助函数 ----------------
 
 /**
@@ -2143,19 +1737,6 @@ export async function refreshAllCache(): Promise<void> {
         syncSearchHistory(true),
         syncSkipConfigs(true),
       ];
-      // Disabled features must not load their data during the normal refresh.
-      if ((window as any).RUNTIME_CONFIG?.SUWAYOMI_ENABLED === true) {
-        tasks.push(fetchFromApi<Record<string, MangaShelfItem>>('/api/manga/shelf').then(data => {
-          if (currentReadOwner() !== owner) return;
-          cacheManager.cacheMangaShelf(data);
-          window.dispatchEvent(new CustomEvent('mangaShelfUpdated', { detail: data }));
-        }));
-        tasks.push(fetchFromApi<Record<string, MangaReadRecord>>('/api/manga/history').then(data => {
-          if (currentReadOwner() !== owner) return;
-          cacheManager.cacheMangaReadRecords(data);
-          window.dispatchEvent(new CustomEvent('mangaHistoryUpdated', { detail: data }));
-        }));
-      }
       await Promise.allSettled(tasks);
     });
   } catch (err) {
@@ -2173,8 +1754,6 @@ export function getCacheStatus(): {
   hasFavorites: boolean;
   hasSearchHistory: boolean;
   hasSkipConfigs: boolean;
-  hasMangaShelf: boolean;
-  hasMangaHistory: boolean;
   username: string | null;
 } {
   if (STORAGE_TYPE === 'localstorage') {
@@ -2183,8 +1762,6 @@ export function getCacheStatus(): {
       hasFavorites: false,
       hasSearchHistory: false,
       hasSkipConfigs: false,
-      hasMangaShelf: false,
-      hasMangaHistory: false,
       username: null,
     };
   }
@@ -2195,8 +1772,6 @@ export function getCacheStatus(): {
     hasFavorites: !!cacheManager.getCachedFavorites(),
     hasSearchHistory: !!cacheManager.getCachedSearchHistory(),
     hasSkipConfigs: !!cacheManager.getCachedSkipConfigs(),
-    hasMangaShelf: !!cacheManager.getCachedMangaShelf(),
-    hasMangaHistory: !!cacheManager.getCachedMangaReadRecords(),
     username: authInfo?.username || null,
   };
 }
@@ -2208,8 +1783,6 @@ export type CacheUpdateEvent =
   | 'favoritesUpdated'
   | 'searchHistoryUpdated'
   | 'skipConfigsUpdated'
-  | 'mangaShelfUpdated'
-  | 'mangaHistoryUpdated'
   | 'bookHistoryUpdated';
 
 /**

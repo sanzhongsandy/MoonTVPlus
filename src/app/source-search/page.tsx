@@ -22,7 +22,6 @@ import {
 } from '@/lib/category-tree';
 import { ApiSite } from '@/lib/config';
 import { appendSpecialSourceParam } from '@/lib/special-source.client';
-import { isTVBoxBridgeSource } from '@/lib/tvbox-bridge.shared';
 import { SearchResult } from '@/lib/types';
 
 import CapsuleSwitch from '@/components/CapsuleSwitch';
@@ -32,7 +31,7 @@ import VideoCard from '@/components/VideoCard';
 type Category = CategoryNode;
 
 type ViewMode = 'browse' | 'search';
-type SourceType = 'normal' | 'tvbox';
+type SourceType = 'normal';
 
 // 观影前保存的浏览快照，返回后恢复到上一步操作位置
 const SOURCE_SEARCH_STATE_KEY = 'source_search_state';
@@ -135,14 +134,11 @@ function SourceSearchPageClient() {
   // 读取观影前保存的快照，恢复到上一步操作位置
   useIsomorphicLayoutEffect(() => {
     const snapshot = consumeSnapshot(snapshotStorageKey, isSpecialVersion);
-    if (snapshot) {
+    if (snapshot && snapshot.sourceType !== ('tvbox' as string) && !snapshot.selectedSource?.startsWith('tvbox:')) {
       skipCategoryFetchRef.current = true;
       skipVideoFetchRef.current = true;
       pendingScrollTopRef.current = snapshot.scrollTop;
-      setSourceType(
-        snapshot.sourceType ||
-          (isTVBoxBridgeSource(snapshot.selectedSource) ? 'tvbox' : 'normal')
-      );
+      setSourceType('normal');
       setApiSites(snapshot.apiSites);
       setSelectedSource(snapshot.selectedSource);
       setCategories(snapshot.categories);
@@ -529,32 +525,6 @@ function SourceSearchPageClient() {
                 <label className='block whitespace-nowrap text-sm font-medium text-gray-700 dark:text-gray-300'>
                   选择视频源
                 </label>
-                <div
-                  className='flex items-center gap-1'
-                  role='group'
-                  aria-label='视频源类型'
-                >
-                  {[
-                    { label: '普通源', value: 'normal', icon: Globe },
-                    { label: 'TVBox 源', value: 'tvbox', icon: Tv },
-                  ].map(({ label, value, icon: Icon }) => (
-                    <button
-                      key={value}
-                      type='button'
-                      aria-label={label}
-                      title={label}
-                      aria-pressed={sourceType === value}
-                      onClick={() => handleSourceTypeChange(value)}
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                        sourceType === value
-                          ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400'
-                          : 'text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-300'
-                      }`}
-                    >
-                      <Icon size={18} aria-hidden='true' />
-                    </button>
-                  ))}
-                </div>
               </div>
               {/* 过滤视频源：伸缩搜索框 */}
               <div
@@ -786,9 +756,7 @@ function SourceSearchPageClient() {
                           )}
                           typeName={item.type_name || item.class}
                           cmsData={
-                            isTVBoxBridgeSource(item.source)
-                              ? undefined
-                              : {
+                            {
                                   desc: item.desc,
                                   episodes: item.episodes,
                                   episodes_titles: item.episodes_titles,

@@ -14,7 +14,7 @@ export function groupPlayRecords(records: Record<string, PlayRecord>): GroupedPl
     const canGroup=!!title && /^\d{4}$/.test(year) && Number.isFinite(record.total_episodes) && record.total_episodes>0
       && record.origin!=='live' && !!source && !/^(?:live_|quark|openlist|alist|emby|xiaoya)/i.test(source);
     const identity=canGroup
-      ? JSON.stringify(['vod',title,year,record.total_episodes>1?'series':'movie',!!record.is_duanju])
+      ? JSON.stringify(['vod',title,year,record.total_episodes>1?'series':'movie'])
       : JSON.stringify(['record',key]);
     const existing=groups.get(identity);
     if(existing) existing.recordKeys.push(key);

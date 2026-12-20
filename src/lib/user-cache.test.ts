@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 test('coalesces concurrent cold reads and preserves the 30-second TTL', async () => {
-  jest.useFakeTimers('modern');
+  jest.useFakeTimers();
   const load = jest.fn(async () => info);
   const values = await Promise.all([
     userInfoCache.getOrLoad('sam', load),

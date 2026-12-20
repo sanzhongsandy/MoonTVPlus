@@ -43,15 +43,14 @@ import {
   savePlayRecord,
 } from '@/lib/db.client';
 import {
-  mergeTVBoxBridgePlaybackSources,
-  restoreTVBoxBridgePlaybackLine,
-} from '@/lib/tvbox-bridge.playback';
+  mergePlaybackSources,
+  restorePlaybackLine,
+} from '@/lib/playback-source-merge';
 import {
-  getActiveTVBoxBridgeLine,
-  getTVBoxBridgeLines,
-  isTVBoxBridgeSource,
+  getActivePlaybackLine,
+  getPlaybackLines,
   resolveEpisodeIndexForLine,
-} from '@/lib/tvbox-bridge.shared';
+} from '@/lib/playback-lines';
 import type { SearchResult } from '@/lib/types';
 import { useTVFavorite } from '@/hooks/useTVFavorite';
 import { useQuarkEmbeddedSubtitles, quarkMkvTrackLabel } from '@/hooks/useQuarkEmbeddedSubtitles';
@@ -514,8 +513,8 @@ function TVPlayClient() {
     });
     return () => { alive = false; };
   }, [title]);
-  const bridgeLines = getTVBoxBridgeLines(detail || {});
-  const activeBridgeLine = getActiveTVBoxBridgeLine(detail || {});
+  const bridgeLines = getPlaybackLines(detail || {});
+  const activeBridgeLine = getActivePlaybackLine(detail || {});
 
   useEffect(() => {
     // 手动切源/线路已经更新详情，URL 同步后无需再加载默认线路。
@@ -549,7 +548,7 @@ function TVPlayClient() {
         } catch {
           // 播放记录不可用时使用请求指定的线路与集数。
         }
-        const selectedDetail = await restoreTVBoxBridgePlaybackLine(
+        const selectedDetail = await restorePlaybackLine(
           data.detail,
           requestedLine,
           async () => record?.line
@@ -566,7 +565,7 @@ function TVPlayClient() {
         );
         setDetail(selectedDetail);
         setSources(
-          mergeTVBoxBridgePlaybackSources(data.sources, selectedDetail)
+          mergePlaybackSources(data.sources, selectedDetail)
         );
         setEpisodeIndex(safeIndex);
         setEpisodePage(Math.floor(safeIndex / 30));
@@ -749,7 +748,7 @@ function TVPlayClient() {
 
   useEffect(() => {
     if (loading || !detail) return;
-    const line = getActiveTVBoxBridgeLine(detail)?.name;
+    const line = getActivePlaybackLine(detail)?.name;
     const saveProgress = (force = false) => {
       const completed = episodeIndex + 1 === (detail.episodes?.length || 1) && hasReachedCredits(timeRef.current.current, timeRef.current.duration);
       let playTime = Number.isFinite(timeRef.current.current)
@@ -1001,7 +1000,7 @@ function TVPlayClient() {
     nextUrl.searchParams.set('source', target.source);
     nextUrl.searchParams.set('id', target.id);
     nextUrl.searchParams.set('title', title || target.title);
-    const line = getActiveTVBoxBridgeLine(target)?.name;
+    const line = getActivePlaybackLine(target)?.name;
     if (line) nextUrl.searchParams.set('line', line);
     else nextUrl.searchParams.delete('line');
     if (nextUrl.searchParams.has('index'))
@@ -1037,7 +1036,7 @@ function TVPlayClient() {
     setEpisodePage(Math.floor(targetIndex / 30));
     setDetail(nextDetail);
     setSources((current) =>
-      mergeTVBoxBridgePlaybackSources(current, nextDetail)
+      mergePlaybackSources(current, nextDetail)
     );
     setPlayback(null);
     setError('');
@@ -1057,9 +1056,7 @@ function TVPlayClient() {
     try {
       let next = item;
       if (
-        !item.episodes?.length ||
-        (isTVBoxBridgeSource(item.source) &&
-          getTVBoxBridgeLines(item).length === 0)
+        !item.episodes?.length
       ) {
         next = await fetchTVSourceDetail({
           source: item.source,
@@ -1074,7 +1071,7 @@ function TVPlayClient() {
       } catch {
         // 读取播放记录失败时保留当前集数，避免切源失败。
       }
-      next = await restoreTVBoxBridgePlaybackLine(
+      next = await restorePlaybackLine(
         next,
         null,
         async () => record?.line
@@ -1088,7 +1085,7 @@ function TVPlayClient() {
           ? record.play_time
           : 0;
       setDetail(next);
-      setSources((current) => mergeTVBoxBridgePlaybackSources(current, next));
+      setSources((current) => mergePlaybackSources(current, next));
       setEpisodeIndex(targetIndex);
       setStartTime(targetStartTime);
       setEpisodePage(Math.floor(targetIndex / 30));

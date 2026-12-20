@@ -3,14 +3,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
-  findTVBoxBridgeAdminSite,
   getAdminVideoSourceKeys,
   setAdminVideoSourceOrder,
 } from '@/lib/admin-video-sources';
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getConfig, setCachedConfig } from '@/lib/config';
 import { db } from '@/lib/db';
-import { isTVBoxBridgeSource } from '@/lib/tvbox-bridge.shared';
 
 export const runtime = 'nodejs';
 
@@ -113,7 +111,7 @@ export async function POST(request: NextRequest) {
             { status: 400 }
           );
         }
-        if (isTVBoxBridgeSource(key)) {
+        if (key.startsWith('tvbox:')) {
           return NextResponse.json(
             { error: 'tvbox: 开头的 key 是保留关键字，不能作为视频源 key' },
             { status: 400 }
@@ -158,11 +156,6 @@ export async function POST(request: NextRequest) {
         const { key } = body as { key?: string };
         if (!key)
           return NextResponse.json({ error: '缺少 key 参数' }, { status: 400 });
-        const site = findTVBoxBridgeAdminSite(adminConfig, key);
-        if (site) {
-          site.enabled = false;
-          break;
-        }
         const entry = adminConfig.SourceConfig.find((s) => s.key === key);
         if (!entry)
           return NextResponse.json({ error: '源不存在' }, { status: 404 });
@@ -173,11 +166,6 @@ export async function POST(request: NextRequest) {
         const { key } = body as { key?: string };
         if (!key)
           return NextResponse.json({ error: '缺少 key 参数' }, { status: 400 });
-        const site = findTVBoxBridgeAdminSite(adminConfig, key);
-        if (site) {
-          site.enabled = true;
-          break;
-        }
         const entry = adminConfig.SourceConfig.find((s) => s.key === key);
         if (!entry)
           return NextResponse.json({ error: '源不存在' }, { status: 404 });
@@ -227,8 +215,6 @@ export async function POST(request: NextRequest) {
           );
         }
         keys.forEach((key) => {
-          const site = findTVBoxBridgeAdminSite(adminConfig, key);
-          if (site) site.enabled = false;
           const entry = adminConfig.SourceConfig.find((s) => s.key === key);
           if (entry) {
             entry.disabled = true;
@@ -245,8 +231,6 @@ export async function POST(request: NextRequest) {
           );
         }
         keys.forEach((key) => {
-          const site = findTVBoxBridgeAdminSite(adminConfig, key);
-          if (site) site.enabled = true;
           const entry = adminConfig.SourceConfig.find((s) => s.key === key);
           if (entry) {
             entry.disabled = false;
@@ -269,7 +253,7 @@ export async function POST(request: NextRequest) {
         keys.forEach((key) => {
           const entry = adminConfig.SourceConfig.find((s) => s.key === key);
           if (
-            findTVBoxBridgeAdminSite(adminConfig, key) ||
+
             entry?.from === 'config'
           ) {
             skippedKeys.push(key);
@@ -410,7 +394,7 @@ export async function POST(request: NextRequest) {
             );
           }
           const entry =
-            findTVBoxBridgeAdminSite(adminConfig, item.key) ||
+
             adminConfig.SourceConfig.find((source) => source.key === item.key);
           if (!entry) {
             return NextResponse.json(
@@ -450,7 +434,7 @@ export async function POST(request: NextRequest) {
             { status: 400 }
           );
         const entry =
-          findTVBoxBridgeAdminSite(adminConfig, key) ||
+
           adminConfig.SourceConfig.find((s) => s.key === key);
         if (!entry)
           return NextResponse.json({ error: '源不存在' }, { status: 404 });
@@ -464,15 +448,6 @@ export async function POST(request: NextRequest) {
     // 持久化到存储
     await db.saveAdminConfig(adminConfig);
     await setCachedConfig(adminConfig);
-
-    // 清除短剧视频源缓存（因为视频源发生了变动）
-    try {
-      await db.deleteGlobalValue('duanju');
-      console.log('已清除短剧视频源缓存');
-    } catch (error) {
-      console.error('清除短剧视频源缓存失败:', error);
-      // 不影响主流程，继续执行
-    }
 
     // 构建响应数据
     const responseData: Record<string, any> = { ok: true };

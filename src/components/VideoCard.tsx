@@ -40,9 +40,7 @@ import {
 } from '@/lib/db.client';
 import { getBangumiSubjectUrl } from '@/lib/bangumi.client';
 import { isNetdiskSource } from '@/lib/netdisk/source';
-import { isDuanjuVerticalDisabled } from '@/lib/duanju.client';
 import { appendSpecialSourceParam } from '@/lib/special-source.client';
-import { isTVBoxBridgeSource } from '@/lib/tvbox-bridge.shared';
 import {
   base58Decode,
   clearBangumiImageFallbackCacheIfFailed,
@@ -82,7 +80,7 @@ export interface VideoCardProps {
     | 'tmdb'
     | 'source-search';
   currentEpisode?: number;
-  /** 继续观看时沿用记录中的 TVBox 线路。 */
+  /** 继续观看时沿用记录中的 多线路。 */
   line?: string;
   douban_id?: number;
   tmdb_id?: number;
@@ -111,7 +109,6 @@ export interface VideoCardProps {
     episodes_titles?: string[];
   };
   onBeforeNavigate?: () => void;
-  isDuanju?: boolean; // 短剧标识，用于播放页跳过"上次播放到"提示
 }
 
 export type VideoCardHandle = {
@@ -158,7 +155,6 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       totalTime,
       cmsData,
       onBeforeNavigate,
-      isDuanju,
     }: VideoCardProps,
     ref
   ) {
@@ -394,7 +390,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       [from, actualSource, actualId, onDelete, playRecordKeys]
     );
 
-    const savedLineParam = from === 'playrecord' && actualSource?.startsWith('tvbox:') && line
+    const savedLineParam = from === 'playrecord' && line
       ? `&line=${encodeURIComponent(line)}`
       : '';
     const handleClick = useCallback(() => {
@@ -452,9 +448,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       } else if (actualSource && actualId) {
         // 短剧走竖屏沉浸播放页，其余走普通播放页（本地设置可禁用竖屏模式）
         const playPath =
-          isDuanju && !isDuanjuVerticalDisabled()
-            ? '/duanju/play'
-            : '/play';
+          '/play';
         // 检测当前是否已在目标播放页面
         const isCurrentlyOnPlayPage =
           typeof window !== 'undefined' && window.location.pathname === playPath;
@@ -494,7 +488,6 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       actualQuery,
       actualSearchType,
       onBeforeNavigate,
-      isDuanju,
       savedLineParam,
     ]);
 
@@ -536,9 +529,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       } else if (actualSource && actualId) {
         const url = appendSpecialSourceParam(
           `${
-            isDuanju && !isDuanjuVerticalDisabled()
-              ? '/duanju/play'
-              : '/play'
+            '/play'
           }?source=${actualSource}&id=${actualId}&title=${encodeURIComponent(
             actualTitle
           )}${actualYear ? `&year=${actualYear}` : ''}${
@@ -564,7 +555,6 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
       actualQuery,
       actualSearchType,
       onBeforeNavigate,
-      isDuanju,
       savedLineParam,
     ]);
 
@@ -1500,7 +1490,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
                         ? 'border-yellow-500'
                         : origin === 'live'
                         ? 'border-red-500'
-                        : isTVBoxBridgeSource(actualSource)
+                        : false
                         ? 'border-cyan-500'
                         : 'border-white/60'
                     }`}
@@ -1923,7 +1913,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
                                     actualSource === 'emby' ||
                                     actualSource?.startsWith('emby_')
                                   ? 'border-yellow-500'
-                                  : isTVBoxBridgeSource(actualSource)
+                                  : false
                                   ? 'border-cyan-500'
                                   : 'border-white/60'
                               }`}

@@ -35,10 +35,9 @@ import {
 } from '@/lib/tv-detail-metadata';
 import { getTVSearchType, getTVSearchYear } from '@/lib/tv-search';
 import {
-  getActiveTVBoxBridgeLine,
-  getTVBoxBridgeLines,
-  isTVBoxBridgeSource,
-} from '@/lib/tvbox-bridge.shared';
+  getActivePlaybackLine,
+  getPlaybackLines,
+} from '@/lib/playback-lines';
 import type { SearchResult } from '@/lib/types';
 import { processImageUrl } from '@/lib/utils';
 
@@ -373,8 +372,8 @@ function TVDetailClient() {
 
   const fetchPlayableSource = useCallback(async (item: SearchResult) => {
     if (
-      isTVBoxBridgeSource(item.source)
-        ? getTVBoxBridgeLines(item).length > 0
+      (getPlaybackLines(item).length > 0)
+        ? getPlaybackLines(item).length > 0
         : item.episodes?.length
     )
       return item;
@@ -528,7 +527,7 @@ function TVDetailClient() {
   }, [loading, sources, testAllSources]);
 
   const selectSource = async (item: SearchResult) => {
-    if (!isTVBoxBridgeSource(item.source)) {
+    if (!(getPlaybackLines(item).length > 0)) {
       play(item);
       return;
     }
@@ -540,7 +539,7 @@ function TVDetailClient() {
     }
     setExpandedSourceKey(key);
     setLineError(null);
-    if (getTVBoxBridgeLines(item).length) return;
+    if (getPlaybackLines(item).length) return;
     const generation = generationRef.current;
     setLoadingLinesKey(key);
     try {
@@ -619,10 +618,10 @@ function TVDetailClient() {
   const episodes = playbackSource?.episodes || [];
   const episodeTitles = playbackSource?.episodes_titles || [];
   const expandedLines = expandedSource
-    ? getTVBoxBridgeLines(expandedSource)
+    ? getPlaybackLines(expandedSource)
     : [];
   const activeLine = expandedSource
-    ? getActiveTVBoxBridgeLine(expandedSource)
+    ? getActivePlaybackLine(expandedSource)
     : undefined;
   const expandedTest = expandedSourceKey
     ? sourceTests[expandedSourceKey]
@@ -824,8 +823,8 @@ function TVDetailClient() {
                   {rankedSources.map((item, index) => {
                     const key = sourceKey(item);
                     const info = sourceTests[key];
-                    const lines = getTVBoxBridgeLines(item);
-                    const bridge = isTVBoxBridgeSource(item.source);
+                    const lines = getPlaybackLines(item);
+                    const bridge = (getPlaybackLines(item).length > 0);
                     const expanded = expandedSourceKey === key;
                     const active =
                       playbackSource && sourceKey(playbackSource) === key;

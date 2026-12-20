@@ -4,11 +4,6 @@ import {
   selectTVSearchSources,
   uniqueTVSearchSources,
 } from '@/lib/tv-search';
-import { resolveTVBoxBridgePlaybackUrl } from '@/lib/tvbox-bridge.client';
-import {
-  getTVBoxBridgeLines,
-  isTVBoxBridgeSource,
-} from '@/lib/tvbox-bridge.shared';
 import type { SearchResult } from '@/lib/types';
 
 export type TVEpisodePlayback = {
@@ -60,7 +55,7 @@ export function getTVErrorMessage(
   if (
     !/[\u4e00-\u9fff]/.test(message) ||
     message.length > 120 ||
-    /[{}[\]\\/]|\b(?:[45]\d{2}|Error|Exception|Spider|tvbox-bridge)\b/i.test(
+    /[{}[\]\\/]|\b(?:[45]\d{2}|Error|Exception|Spider)\b/i.test(
       message
     )
   )
@@ -205,9 +200,7 @@ export async function fetchTVDetail(params: {
   });
   let detail = sources[0];
   if (
-    !detail.episodes?.length ||
-    (isTVBoxBridgeSource(detail.source) &&
-      getTVBoxBridgeLines(detail).length === 0)
+    !detail.episodes?.length
   ) {
     try {
       detail = await fetchTVSourceDetail({
@@ -236,29 +229,13 @@ export async function resolveTVEpisodePlayback(
   let live = false;
   let label: string | undefined;
   let alternatives: TVEpisodePlayback['alternatives'];
-  const isBridgeUrl = url.startsWith('/api/tvbox-bridge/play');
   const lazyPrefixes = [
-    '/api/xiaoya/play',
-    '/api/openlist/play',
-    '/api/netdisk/115/play',
-    '/api/netdisk/123/play',
     '/api/netdisk/quark/play',
     '/api/netdisk/quark/personal',
-    '/api/netdisk/uc/play',
-    '/api/netdisk/baidu/play',
     '/api/source-script/play',
   ];
-  if (isBridgeUrl) {
-    const result = await resolveTVBoxBridgePlaybackUrl(url);
-    if (result.needsParse) {
-      throw new Error('该线路需要额外解析，请尝试其他线路');
-    }
-    url = result.url;
-    mediaType = result.mediaType;
-    live = Boolean(result.isLive);
-  } else if (lazyPrefixes.some((prefix) => url.startsWith(prefix))) {
+  if (lazyPrefixes.some((prefix) => url.startsWith(prefix))) {
     const separator = url.includes('?') ? '&' : '?';
-    if(url.startsWith('/api/openlist/play'))throw new Error('OpenList 已停用，请使用夸克');
     const res = await fetch(`${url}${separator}format=json`, { cache: 'no-store' });
     const data = await res.json();
     if ((res && !res.ok) || typeof data?.url !== 'string' || !data.url.trim()) {
@@ -296,12 +273,10 @@ export async function resolveTVEpisodePlayback(
     ? sourceType === 'm3u8'
     : url.toLowerCase().includes('.m3u') ||
       !url.toLowerCase().match(/\.(mp4|flv|webm|mkv|avi|mov)(\?.*)?$/);
-  // 桥接已经处理取流与请求头，不再交给普通采集源代理。
   if (
     proxyMode &&
     source &&
     isM3u8 &&
-    !isBridgeUrl &&
     !url.startsWith('/api/proxy/')
   ) {
     url = `/api/proxy/vod/m3u8?url=${encodeURIComponent(

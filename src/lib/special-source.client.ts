@@ -1,3 +1,4 @@
+import { isRetiredSourceKey } from './retired-source';
 export const SPECIAL_SOURCE_PATH = '/under';
 
 /**
@@ -83,12 +84,14 @@ export function filterRecordsBySpecialSourceContext<T>(
   const specialKeys = getSpecialSourceKeys();
   if (specialKeys.size === 0) {
     // 没有特殊源时，普通入口全给，/under 什么都没有
-    return specialOnly ? {} : records;
+    return specialOnly ? {} : Object.fromEntries(
+      Object.entries(records).filter(([key]) => !isRetiredSourceKey(key.split('+')[0]))
+    );
   }
   const result: Record<string, T> = {};
   Object.entries(records).forEach(([key, value]) => {
     const source = key.split('+')[0];
-    if (specialKeys.has(source) === specialOnly) {
+    if (!isRetiredSourceKey(source) && specialKeys.has(source) === specialOnly) {
       result[key] = value;
     }
   });

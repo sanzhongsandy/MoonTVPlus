@@ -16,7 +16,6 @@ import { listEnabledSourceScripts } from '@/lib/source-script';
 
 import DownloadOverlay from '../components/DownloadOverlay';
 import { GlobalErrorIndicator } from '../components/GlobalErrorIndicator';
-import RouteScrollReset from '../components/RouteScrollReset';
 import { SiteProvider } from '../components/SiteProvider';
 import { ThemeProvider } from '../components/ThemeProvider';
 import { TokenRefreshManager } from '../components/TokenRefreshManager';
@@ -124,10 +123,6 @@ export default async function RootLayout({
   let enableOIDCRegistration = false;
   let oidcButtonText = '';
   let customAdFilterVersion = 0;
-  let suwayomiEnabled = !!(
-    process.env.SUWAYOMI_ENABLED === 'true' &&
-    (process.env.SUWAYOMI_URL || process.env.NEXT_PUBLIC_SUWAYOMI_URL)
-  );
   let advancedRecommendationEnabled = false;
   let localSettingsSyncMode: 'off' | 'manual' | 'auto' = 'off';
   // 特殊源名单：供客户端按入口隔离收藏与播放记录。
@@ -186,10 +181,6 @@ export default async function RootLayout({
     turnstileSiteKey = config.SiteConfig.TurnstileSiteKey || '';
     // 自定义去广告代码版本号
     customAdFilterVersion = config.SiteConfig?.CustomAdFilterVersion || 0;
-    // 漫画功能配置
-    suwayomiEnabled = !!(
-      config.SuwayomiConfig?.Enabled && config.SuwayomiConfig?.ServerURL
-    );
     // 高级推荐功能配置：存在已启用视频源脚本时显示
     advancedRecommendationEnabled =
       (await listEnabledSourceScripts()).length > 0;
@@ -272,7 +263,6 @@ export default async function RootLayout({
     CUSTOM_AD_FILTER_VERSION: customAdFilterVersion,
     MUSIC_ENABLED: false,
     MUSIC_PROXY_ENABLED: false,
-    SUWAYOMI_ENABLED: suwayomiEnabled && userFeatureAccess.manga,
     BOOKS_ENABLED: false,
     NETDISK_SEARCH_ENABLED: false,
     MAGNET_SEARCH_ENABLED: false,
@@ -317,7 +307,6 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <TopProgressBar />
-          <RouteScrollReset />
           <TokenRefreshManager />
           <SiteProvider
             siteName={siteName}

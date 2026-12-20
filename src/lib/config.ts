@@ -4,26 +4,14 @@ import { getAdminVideoSourceKeys } from '@/lib/admin-video-sources';
 import { resolveAnimeScheduleDataSourceSetting } from '@/lib/anime-schedule-source';
 import { db } from '@/lib/db';
 import { normalizeApiBaseUrl } from '@/lib/url';
+import { isRetiredSourceKey } from '@/lib/retired-source';
 
 import { AdminConfig } from './admin.types';
 import { fetchConfigSubscription } from './config-subscription';
 import { setServerTmdbImageBaseUrl } from './tmdb-image-base';
 
 const BUILTIN_DANMAKU_API_BASE = 'https://mtvpls-danmu.netlify.app/87654321';
-const DEFAULT_LIVE_REFRESH_INTERVAL_HOURS = 12;
 const DEFAULT_TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org';
-
-function normalizeLiveRefreshIntervalHours(
-  refreshIntervalHours?: number
-): number {
-  const normalizedInterval = Number(refreshIntervalHours);
-
-  if (!Number.isFinite(normalizedInterval) || normalizedInterval <= 0) {
-    return DEFAULT_LIVE_REFRESH_INTERVAL_HOURS;
-  }
-
-  return Math.floor(normalizedInterval);
-}
 
 export interface ApiSite {
   key: string;
@@ -31,13 +19,6 @@ export interface ApiSite {
   name: string;
   detail?: string;
   proxyMode?: boolean;
-}
-
-export interface LiveCfg {
-  name: string;
-  url: string;
-  ua?: string;
-  epg?: string; // 节目单
 }
 
 interface ConfigFileStruct {
@@ -50,9 +31,6 @@ interface ConfigFileStruct {
     type: 'movie' | 'tv';
     query: string;
   }[];
-  lives?: {
-    [key: string]: LiveCfg;
-  };
   special_source_apis?: string[];
   specialSourceApis?: string[];
 }
@@ -195,43 +173,6 @@ export function refineConfig(adminConfig: AdminConfig): AdminConfig {
 
   // 将 Map 转换回数组
   adminConfig.CustomCategories = Array.from(currentCustomCategories.values());
-
-  const livesFromFile = Object.entries(fileConfig.lives || []);
-  const currentLives = new Map(
-    (adminConfig.LiveConfig || []).map((l) => [l.key, l])
-  );
-  livesFromFile.forEach(([key, site]) => {
-    const existingLive = currentLives.get(key);
-    if (existingLive) {
-      existingLive.name = site.name;
-      existingLive.url = site.url;
-      existingLive.ua = site.ua;
-      existingLive.epg = site.epg;
-    } else {
-      // 如果不存在，创建新条目
-      currentLives.set(key, {
-        key,
-        name: site.name,
-        url: site.url,
-        ua: site.ua,
-        epg: site.epg,
-        channelNumber: 0,
-        from: 'config',
-        disabled: false,
-      });
-    }
-  });
-
-  // 检查现有 LiveConfig 是否在 fileConfig.lives 中，如果不在则标记为 custom
-  const livesFromFileKeys = new Set(livesFromFile.map(([key]) => key));
-  currentLives.forEach((live) => {
-    if (!live.tvbox && !livesFromFileKeys.has(live.key)) {
-      live.from = 'custom';
-    }
-  });
-
-  // 将 Map 转换回数组
-  adminConfig.LiveConfig = Array.from(currentLives.values());
 
   return adminConfig;
 }
@@ -385,7 +326,6 @@ async function getInitConfig(
     },
     SourceConfig: [],
     CustomCategories: [],
-    LiveConfig: [],
     TelegramConfig: {
       enabled: process.env.TELEGRAM_BOT_ENABLED === 'true' || Boolean(process.env.TELEGRAM_BOT_TOKEN),
       botToken: process.env.TELEGRAM_BOT_TOKEN || '',
@@ -428,23 +368,6 @@ async function getInitConfig(
       name: category.name || category.query,
       type: category.type,
       query: category.query,
-      from: 'config',
-      disabled: false,
-    });
-  });
-
-  // 从配置文件中补充直播源信息
-  Object.entries(cfgFile.lives || []).forEach(([key, live]) => {
-    if (!adminConfig.LiveConfig) {
-      adminConfig.LiveConfig = [];
-    }
-    adminConfig.LiveConfig.push({
-      key,
-      name: live.name,
-      url: live.url,
-      ua: live.ua,
-      epg: live.epg,
-      channelNumber: 0,
       from: 'config',
       disabled: false,
     });
@@ -501,24 +424,8 @@ export async function getConfig(): Promise<AdminConfig> {
       }
     }
 
-    // 检查是否有旧格式Emby配置需要迁移
-    const needsEmbyMigration =
-      adminConfig.EmbyConfig &&
-      adminConfig.EmbyConfig.ServerURL &&
-      !adminConfig.EmbyConfig.Sources;
-
     adminConfig = configSelfCheck(adminConfig);
     cachedConfig = adminConfig;
-
-    // 如果进行了Emby配置迁移，保存到数据库
-    if (!dbReadFailed && needsEmbyMigration) {
-      try {
-        await db.saveAdminConfig(adminConfig);
-        console.log('[Config] Emby配置迁移已保存到数据库');
-      } catch (error) {
-        console.error('[Config] 保存迁移后的配置失败:', error);
-      }
-    }
 
     // 自动迁移用户（如果配置中有用户且V2存储支持）
     // 过滤掉站长后检查是否有需要迁移的用户
@@ -553,9 +460,11 @@ export async function getConfig(): Promise<AdminConfig> {
 }
 
 export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
-  // Retire remote private libraries without destroying existing saved configuration.
-  if(adminConfig.OpenListConfig){adminConfig.OpenListConfig.Enabled=false;adminConfig.OpenListConfig.ScanInterval=0;}
-  if(adminConfig.EmbyConfig){adminConfig.EmbyConfig.Enabled=false;for(const source of adminConfig.EmbyConfig.Sources||[])source.enabled=false;}
+  // Ignore obsolete integrations in existing configurations without touching historical DB tables.
+  const legacy = adminConfig as unknown as Record<string, unknown>;
+  for (const key of ['OpenListConfig', 'EmbyConfig', 'SuwayomiConfig', 'TVBoxBridgeConfig', 'LiveConfig', 'LiveRefreshIntervalHours', 'WebLiveConfig', 'WebLiveEnabled', 'LocalAlistConfig']) {
+    delete legacy[key];
+  }
   // 确保必要的属性存在和初始化
   if (!adminConfig.SiteConfig) {
     adminConfig.SiteConfig = {
@@ -728,9 +637,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
   ) {
     adminConfig.CustomCategories = [];
   }
-  if (!adminConfig.LiveConfig || !Array.isArray(adminConfig.LiveConfig)) {
-    adminConfig.LiveConfig = [];
-  }
   // 区分「老库没有这个字段」(undefined → 需从配置文件兜底补齐)
   // 与「后台显式清空」(空数组 → 尊重用户的选择，不再回填)
   const specialSourceApisWasAbsent = !Array.isArray(
@@ -742,72 +648,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
   ) {
     adminConfig.SpecialSourceApis = [];
   }
-  adminConfig.LiveRefreshIntervalHours = normalizeLiveRefreshIntervalHours(
-    adminConfig.LiveRefreshIntervalHours
-  );
-
-  if (adminConfig.OpenListConfig) {
-    // 兼容已废弃的「离线下载独立 OpenList 源」字段（仅存在于旧配置里）
-    const ol = adminConfig.OpenListConfig as typeof adminConfig.OpenListConfig & {
-      OfflineDownloadUseCustomSource?: boolean;
-      OfflineDownloadURL?: string;
-      OfflineDownloadUsername?: string;
-      OfflineDownloadPassword?: string;
-    };
-
-    if (!ol.RootPaths) {
-      ol.RootPaths = ol.RootPath ? [ol.RootPath] : ['/'];
-    }
-    if (!ol.OfflineDownloadPath) {
-      ol.OfflineDownloadPath = '/';
-    }
-
-    // 迁移：旧的独立离线下载源 → 备用源列表 + 离线下载目录加「源名@」前缀
-    if (!Array.isArray(ol.ExtraSources)) {
-      ol.ExtraSources = [];
-      if (ol.OfflineDownloadUseCustomSource && ol.OfflineDownloadURL) {
-        const name = '离线下载';
-        ol.ExtraSources.push({
-          name,
-          url: ol.OfflineDownloadURL,
-          username: ol.OfflineDownloadUsername || '',
-          password: ol.OfflineDownloadPassword || '',
-        });
-        if (!(ol.OfflineDownloadPath || '').includes('@')) {
-          ol.OfflineDownloadPath = `${name}@${ol.OfflineDownloadPath || '/'}`;
-        }
-      }
-    }
-
-    // 清理已废弃字段（下次保存后不再落库）
-    delete ol.OfflineDownloadUseCustomSource;
-    delete ol.OfflineDownloadURL;
-    delete ol.OfflineDownloadUsername;
-    delete ol.OfflineDownloadPassword;
-
-    if (adminConfig.OpenListConfig.PathMeta === undefined) {
-      adminConfig.OpenListConfig.PathMeta = {};
-    } else {
-      // 补齐新字段默认值（代理播放开关、缓存时长）
-      // 旧配置可能缺少新字段，运行期做兜底（类型上已声明为必填）
-      for (const entry of Object.values(
-        adminConfig.OpenListConfig.PathMeta
-      ) as Array<{
-        category: string;
-        refresh14m: boolean;
-        proxyPlay?: boolean;
-        proxyCacheMinutes?: number;
-      }>) {
-        if (entry.proxyPlay === undefined) {
-          entry.proxyPlay = false;
-        }
-        if (entry.proxyCacheMinutes === undefined) {
-          entry.proxyCacheMinutes = 60;
-        }
-      }
-    }
-  }
-
   // 用户信息已迁移到新版数据库
   // 这里只保留站长用户用于兼容性，其他用户从数据库读取
   const ownerUser = process.env.USERNAME;
@@ -857,108 +697,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
       return true;
     }
   );
-
-  // 直播源去重
-  const seenLiveKeys = new Set<string>();
-  adminConfig.LiveConfig = adminConfig.LiveConfig.filter((live) => {
-    if (seenLiveKeys.has(live.key)) {
-      return false;
-    }
-    seenLiveKeys.add(live.key);
-    return true;
-  });
-
-  // Emby配置迁移：将旧格式迁移到新格式
-  if (adminConfig.EmbyConfig) {
-    // 如果是旧格式（有ServerURL但没有Sources）
-    if (adminConfig.EmbyConfig.ServerURL && !adminConfig.EmbyConfig.Sources) {
-      console.log('[Config] 检测到旧格式Emby配置，自动迁移到新格式');
-      const oldConfig = adminConfig.EmbyConfig;
-      adminConfig.EmbyConfig = {
-        Sources: [
-          {
-            key: 'default',
-            name: 'Emby',
-            enabled: oldConfig.Enabled ?? false,
-            ServerURL: oldConfig.ServerURL || '',
-            ApiKey: oldConfig.ApiKey,
-            Username: oldConfig.Username,
-            Password: oldConfig.Password,
-            UserId: oldConfig.UserId,
-            AuthToken: oldConfig.AuthToken,
-            Libraries: oldConfig.Libraries,
-            embyAuthorizationHeader: oldConfig.embyAuthorizationHeader,
-            LastSyncTime: oldConfig.LastSyncTime,
-            ItemCount: oldConfig.ItemCount,
-            isDefault: true,
-          },
-        ],
-      };
-    }
-
-    // Emby源去重
-    if (adminConfig.EmbyConfig?.Sources) {
-      const seenEmbyKeys = new Set<string>();
-      adminConfig.EmbyConfig.Sources = adminConfig.EmbyConfig.Sources.filter(
-        (source) => {
-          if (seenEmbyKeys.has(source.key)) {
-            return false;
-          }
-          seenEmbyKeys.add(source.key);
-          return true;
-        }
-      );
-    }
-  }
-
-  if (!adminConfig.SuwayomiConfig) {
-    adminConfig.SuwayomiConfig = {
-      Enabled: process.env.SUWAYOMI_ENABLED === 'true',
-      ServerURL:
-        process.env.SUWAYOMI_URL || process.env.NEXT_PUBLIC_SUWAYOMI_URL || '',
-      AuthMode:
-        (process.env.SUWAYOMI_AUTH_MODE as
-          | 'none'
-          | 'basic_auth'
-          | 'simple_login'
-          | undefined) || 'none',
-      Username: process.env.SUWAYOMI_USERNAME || '',
-      Password: process.env.SUWAYOMI_PASSWORD || '',
-      DefaultLang: process.env.SUWAYOMI_DEFAULT_LANG || 'zh',
-      SourceIds: [],
-      MaxSources: Number(process.env.SUWAYOMI_MAX_SOURCES || 10),
-    };
-  }
-  if (adminConfig.SuwayomiConfig.Enabled === undefined) {
-    adminConfig.SuwayomiConfig.Enabled = false;
-  }
-  if (adminConfig.SuwayomiConfig.ServerURL === undefined) {
-    adminConfig.SuwayomiConfig.ServerURL = '';
-  }
-  if (
-    adminConfig.SuwayomiConfig.AuthMode !== 'basic_auth' &&
-    adminConfig.SuwayomiConfig.AuthMode !== 'simple_login'
-  ) {
-    adminConfig.SuwayomiConfig.AuthMode = 'none';
-  }
-  if (adminConfig.SuwayomiConfig.Username === undefined) {
-    adminConfig.SuwayomiConfig.Username = '';
-  }
-  if (adminConfig.SuwayomiConfig.Password === undefined) {
-    adminConfig.SuwayomiConfig.Password = '';
-  }
-  if (adminConfig.SuwayomiConfig.DefaultLang === undefined) {
-    adminConfig.SuwayomiConfig.DefaultLang = 'zh';
-  }
-  if (!Array.isArray(adminConfig.SuwayomiConfig.SourceIds)) {
-    adminConfig.SuwayomiConfig.SourceIds = [];
-  }
-  if (
-    adminConfig.SuwayomiConfig.MaxSources === undefined ||
-    Number.isNaN(adminConfig.SuwayomiConfig.MaxSources)
-  ) {
-    adminConfig.SuwayomiConfig.MaxSources = 10;
-  }
 
   if (!adminConfig.OPDSConfig) {
     adminConfig.OPDSConfig = {
@@ -1034,34 +772,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
         PlayMode: 'transcode_first',
         MultiThreadPlayback: false,
       },
-      Mobile: {
-        Enabled: false,
-        Authorization: '',
-      },
-      Baidu: {
-        Enabled: false,
-        Cookie: '',
-      },
-      Tianyi: {
-        Enabled: false,
-        Account: '',
-        Password: '',
-      },
-      Pan123: {
-        Enabled: false,
-        Account: '',
-        Password: '',
-      },
-      UC: {
-        Enabled: false,
-        Cookie: '',
-        Token: '',
-        SavePath: '/',
-      },
-      Pan115: {
-        Enabled: false,
-        Cookie: '',
-      },
     };
   }
 
@@ -1081,55 +791,9 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
     adminConfig.NetDiskConfig.Quark.MultiThreadPlayback = false;
   }
 
-  if (!adminConfig.NetDiskConfig.Mobile) {
-    adminConfig.NetDiskConfig.Mobile = {
-      Enabled: false,
-      Authorization: '',
-    };
-  }
-
-  if (!adminConfig.NetDiskConfig.Baidu) {
-    adminConfig.NetDiskConfig.Baidu = {
-      Enabled: false,
-      Cookie: '',
-    };
-  }
-
-  if (!adminConfig.NetDiskConfig.Tianyi) {
-    adminConfig.NetDiskConfig.Tianyi = {
-      Enabled: false,
-      Account: '',
-      Password: '',
-    };
-  }
-
-  if (!adminConfig.NetDiskConfig.Pan123) {
-    adminConfig.NetDiskConfig.Pan123 = {
-      Enabled: false,
-      Account: '',
-      Password: '',
-    };
-  }
-
-  if (!adminConfig.NetDiskConfig.UC) {
-    adminConfig.NetDiskConfig.UC = {
-      Enabled: false,
-      Cookie: '',
-      Token: '',
-      SavePath: '/',
-    };
-  }
-
-  if (!adminConfig.NetDiskConfig.Pan115) {
-    adminConfig.NetDiskConfig.Pan115 = {
-      Enabled: false,
-      Cookie: '',
-    };
-  }
-
-  // Legacy cloud-drive providers are retired; preserve stored fields for migration.
-  for(const provider of Object.values(adminConfig.NetDiskConfig))if(provider&&typeof provider==='object'&&'Enabled' in provider)provider.Enabled=false;
-  if(adminConfig.LocalAlistConfig)adminConfig.LocalAlistConfig.Enabled=false;
+  // Only Quark credentials/settings are supported by this build.
+  adminConfig.NetDiskConfig = { Quark: adminConfig.NetDiskConfig.Quark };
+  adminConfig.NetDiskConfig.Quark!.Enabled = false;
 
   // Fixed self-use features: legacy saved values cannot re-enable retired modules.
   Object.assign(adminConfig.SiteConfig,{EnableRegistration:false,EnableOIDCLogin:false,EnableOIDCRegistration:false,EnableComments:false,AnalyticsEnabled:false,AnalyticsScriptUrl:'',AnalyticsWebsiteId:'',AnalyticsCustomScript:'',PansouApiUrl:'',PansouUsername:'',PansouPassword:'',PansouKeywordBlocklist:'',MagnetProxy:'',MagnetMikanReverseProxy:'',MagnetDmhyReverseProxy:'',MagnetAcgripReverseProxy:'',MagnetNyaaReverseProxy:''});
@@ -1193,19 +857,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
     site.OIDCIssuer = normalizeApiBaseUrl(site.OIDCIssuer);
   }
 
-  if (adminConfig.OpenListConfig) {
-    adminConfig.OpenListConfig.URL = normalizeApiBaseUrl(
-      adminConfig.OpenListConfig.URL
-    );
-    if (Array.isArray(adminConfig.OpenListConfig.ExtraSources)) {
-      adminConfig.OpenListConfig.ExtraSources =
-        adminConfig.OpenListConfig.ExtraSources.map((s) => ({
-          ...s,
-          url: normalizeApiBaseUrl(s.url),
-        }));
-    }
-  }
-
   if (adminConfig.MusicConfig) {
     adminConfig.MusicConfig.BaseUrl = normalizeApiBaseUrl(
       adminConfig.MusicConfig.BaseUrl
@@ -1216,28 +867,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
     adminConfig.XiaoyaConfig.ServerURL = normalizeApiBaseUrl(
       adminConfig.XiaoyaConfig.ServerURL
     );
-  }
-
-  if (adminConfig.SuwayomiConfig) {
-    adminConfig.SuwayomiConfig.ServerURL = normalizeApiBaseUrl(
-      adminConfig.SuwayomiConfig.ServerURL
-    );
-  }
-
-  if (adminConfig.EmbyConfig) {
-    if (adminConfig.EmbyConfig.ServerURL) {
-      adminConfig.EmbyConfig.ServerURL = normalizeApiBaseUrl(
-        adminConfig.EmbyConfig.ServerURL
-      );
-    }
-    if (Array.isArray(adminConfig.EmbyConfig.Sources)) {
-      adminConfig.EmbyConfig.Sources = adminConfig.EmbyConfig.Sources.map(
-        (source) => ({
-          ...source,
-          ServerURL: normalizeApiBaseUrl(source.ServerURL),
-        })
-      );
-    }
   }
 
   if (adminConfig.AIConfig) {
@@ -1266,24 +895,9 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
 
   // Retire bridge sources without deleting old database records.
   adminConfig.SiteConfig.DanmakuAutoLoadDefault = false;
-  for (const source of adminConfig.SourceConfig) {
-    if (source.key.startsWith('tvbox:')) source.disabled = true;
-  }
-  for (const live of adminConfig.LiveConfig) {
-    if (live.tvbox || live.key.startsWith('tvbox-live:')) live.disabled = true;
-  }
-  if (adminConfig.TVBoxBridgeConfig) {
-    adminConfig.TVBoxBridgeConfig.Enabled = false;
-    adminConfig.TVBoxBridgeConfig.BaseUrl = normalizeApiBaseUrl(
-      adminConfig.TVBoxBridgeConfig.BaseUrl
-    );
-    if (!Array.isArray(adminConfig.TVBoxBridgeConfig.Sites)) {
-      adminConfig.TVBoxBridgeConfig.Sites = [];
-    }
-    if (!Array.isArray(adminConfig.TVBoxBridgeConfig.BlockedLocalSites)) {
-      adminConfig.TVBoxBridgeConfig.BlockedLocalSites = [];
-    }
-  }
+  adminConfig.SourceConfig = adminConfig.SourceConfig.filter(source => !isRetiredSourceKey(source.key));
+  if (adminConfig.VideoSourceOrder) adminConfig.VideoSourceOrder = adminConfig.VideoSourceOrder.filter(key => !isRetiredSourceKey(key));
+  if (adminConfig.SpecialSourceApis) adminConfig.SpecialSourceApis = adminConfig.SpecialSourceApis.filter(key => !isRetiredSourceKey(key));
 
   if (adminConfig.TelegramConfig) {
     adminConfig.TelegramConfig.apiBaseUrl = normalizeApiBaseUrl(
@@ -1298,8 +912,6 @@ export function configSelfCheck(adminConfig: AdminConfig): AdminConfig {
 
   // 4UTV Slim: old records are retained for rollback, but retired services
   // cannot be re-enabled by a legacy configuration or environment variable.
-  adminConfig.LiveConfig = (adminConfig.LiveConfig || []).map(source => ({ ...source, disabled: true }));
-  adminConfig.WebLiveEnabled = false;
   adminConfig.SiteConfig.EnableMovieRequest = false;
   if (adminConfig.MusicConfig) adminConfig.MusicConfig.Enabled = false;
   if (adminConfig.OPDSConfig) adminConfig.OPDSConfig.Enabled = false;
@@ -1352,7 +964,7 @@ export async function getAvailableApiSites(
   const filterSpecialSources = <T extends { key: string }>(sites: T[]): T[] =>
     sites.filter((site) => specialSourceSet.has(site.key) === specialOnly);
   const allApiSites = filterSpecialSources(
-    config.SourceConfig.filter((s) => !s.disabled && !s.key.startsWith('tvbox:'))
+    config.SourceConfig.filter((s) => !s.disabled && !isRetiredSourceKey(s.key))
   );
 
   if (!user) {

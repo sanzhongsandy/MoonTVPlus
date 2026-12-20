@@ -1,14 +1,6 @@
 export type AnimeScheduleDataSource = 'anilist' | 'bangumi' | 'yuc';
 export type AnimeScheduleDataSourceSetting = AnimeScheduleDataSource | 'auto';
 
-/** 备用 OpenList 源（可添加无限条，路径用「源名@路径」指定） */
-export interface OpenListExtraSource {
-  name: string; // 源名字，唯一、非空、不含 @
-  url: string; // OpenList 服务器地址
-  username: string;
-  password: string;
-}
-
 export interface AdminConfig {
   ConfigSubscribtion: {
     URL: string;
@@ -138,34 +130,7 @@ export interface AdminConfig {
     query: string;
     from: 'config' | 'custom';
     disabled?: boolean;
-  }[];
-  LiveRefreshIntervalHours?: number; // 电视直播全局刷新间隔（小时），默认12小时
-  LiveConfig?: {
-    key: string;
-    name: string;
-    url: string; // m3u 地址
-    ua?: string;
-    epg?: string; // 节目单
-    from: 'config' | 'custom';
-    channelNumber?: number;
-    disabled?: boolean;
-    proxyMode?: 'full' | 'm3u8-only' | 'direct'; // 代理模式：full=全量代理，m3u8-only=仅代理m3u8，direct=直连
-    tvbox?: {
-      configUrl: string;
-      index: number;
-      revision: string;
-      channels?: unknown[]; // TVBox 订阅内嵌的频道分组
-    };
-  }[];
-  WebLiveConfig?: {
-    key: string;
-    name: string;
-    platform: string; // 直播平台类型，如 'huya'
-    roomId: string; // 房间ID
-    from: 'config' | 'custom';
-    disabled?: boolean;
-  }[];
-  WebLiveEnabled?: boolean; // 网络直播功能总开关
+  }[]; // 网络直播功能总开关
   ThemeConfig?: {
     enableBuiltInTheme: boolean; // 是否启用内置主题
     builtInTheme: string; // 内置主题名称
@@ -185,35 +150,6 @@ export interface AdminConfig {
     // 评分星标样式：视频卡片右上角评分徽章的款式
     rateBadgeStyle?: 'default' | 'flag' | 'medal';
   };
-  LocalAlistConfig?: { Enabled: boolean; URL: string; Timeout: number };
-  OpenListConfig?: {
-    Enabled: boolean; // 是否启用私人影库功能
-    URL: string; // 主 OpenList 服务器地址
-    Username: string; // 账号（用于登录获取Token）
-    Password: string; // 密码（用于登录获取Token）
-    RootPath?: string; // 旧字段：根目录路径（向后兼容，迁移后删除）
-    RootPaths?: string[]; // 根目录路径列表，支持「源名@路径」
-    ExtraSources?: OpenListExtraSource[]; // 备用 OpenList 源列表
-    OfflineDownloadPath: string; // 离线下载目录，支持「源名@路径」，默认 "/"
-    LastRefreshTime?: number; // 上次刷新时间戳
-    ResourceCount?: number; // 资源数量
-    ScanInterval?: number; // 定时扫描间隔（分钟），0表示关闭，最低60分钟
-    ScanMode?: 'torrent' | 'name' | 'hybrid'; // 扫描模式：torrent=种子库匹配，name=名字匹配，hybrid=混合模式（默认）
-    DisableVideoPreview?: boolean; // 禁用预览视频，直接返回直连链接
-    /**
-     * 路径元信息（最长前缀匹配 folder 路径）
-     * key: 规范化路径前缀，如 /videos 可匹配 /videos/某影片；
-     *      也可写「源名@/videos」只对指定源生效（无前缀则对所有源生效）
-     */
-    PathMeta?: {
-      [path: string]: {
-        category: string; // 分类名
-        refresh14m: boolean; // 该路径播放时是否启用 14 分钟 URL 续期
-        proxyPlay: boolean; // 该路径播放链接是否使用服务器代理播放
-        proxyCacheMinutes: number; // 代理播放时链接最终重定向的缓存时长（分钟），默认 60
-      };
-    };
-  };
   NetDiskConfig?: {
     Quark?: {
       Enabled: boolean;
@@ -221,34 +157,6 @@ export interface AdminConfig {
       SavePath: string;
       PlayMode?: 'direct_first' | 'transcode_first';
       MultiThreadPlayback?: boolean;
-    };
-    Mobile?: {
-      Enabled: boolean;
-      Authorization: string;
-    };
-    Baidu?: {
-      Enabled: boolean;
-      Cookie: string;
-    };
-    Tianyi?: {
-      Enabled: boolean;
-      Account: string;
-      Password: string;
-    };
-    Pan123?: {
-      Enabled: boolean;
-      Account: string;
-      Password: string;
-    };
-    UC?: {
-      Enabled: boolean;
-      Cookie: string;
-      Token?: string;
-      SavePath: string;
-    };
-    Pan115?: {
-      Enabled: boolean;
-      Cookie: string;
     };
   };
   AIConfig?: {
@@ -303,43 +211,6 @@ export interface AdminConfig {
     DefaultMessageNoVideo?: string; // 无视频时的默认消息
     DefaultMessageWithVideo?: string; // 有视频时的默认消息（支持 {title} 替换符）
   };
-  EmbyConfig?: {
-    // 新格式：多源配置（推荐）
-    Sources?: Array<{
-      key: string; // 唯一标识，如 'emby1', 'emby2'
-      name: string; // 显示名称，如 '家庭Emby', '公司Emby'
-      enabled: boolean; // 是否启用
-      ServerURL: string; // Emby服务器地址
-      ApiKey?: string; // API Key（推荐方式）
-      Username?: string; // 用户名（或使用API Key）
-      Password?: string; // 密码
-      UserId?: string; // 用户ID（登录后获取）
-      AuthToken?: string; // 认证令牌（用户名密码登录后获取）
-      Libraries?: string[]; // 要显示的媒体库ID（可选，默认全部）
-      LastSyncTime?: number; // 最后同步时间戳
-      ItemCount?: number; // 媒体项数量
-      isDefault?: boolean; // 是否为默认源（用于向后兼容）
-      // 高级流媒体选项
-      removeEmbyPrefix?: boolean; // 播放链接移除/emby前缀
-      appendMediaSourceId?: boolean; // 拼接MediaSourceId参数
-      transcodeMp4?: boolean; // 转码mp4
-      proxyPlay?: boolean; // 视频播放代理开关
-      customUserAgent?: string; // 自定义User-Agent
-      embyAuthorizationHeader?: string; // 自定义 X-Emby-Authorization 请求头
-    }>;
-    // 旧格式：单源配置（向后兼容）
-    Enabled?: boolean;
-    ServerURL?: string;
-    ApiKey?: string;
-    Username?: string;
-    Password?: string;
-    UserId?: string;
-    AuthToken?: string;
-    Libraries?: string[];
-    embyAuthorizationHeader?: string;
-    LastSyncTime?: number;
-    ItemCount?: number;
-  };
   XiaoyaConfig?: {
     Enabled: boolean; // 是否启用
     ServerURL: string; // Alist 服务器地址
@@ -347,16 +218,6 @@ export interface AdminConfig {
     Username?: string; // 用户名认证（备选）
     Password?: string; // 密码认证（备选）
     DisableVideoPreview?: boolean; // 禁用预览视频，直接返回直连链接
-  };
-  SuwayomiConfig?: {
-    Enabled: boolean; // 是否启用漫画展馆
-    ServerURL: string; // Suwayomi 服务地址
-    AuthMode?: 'none' | 'basic_auth' | 'simple_login'; // 认证模式
-    Username?: string; // 登录用户名
-    Password?: string; // 登录密码
-    DefaultLang?: string; // 默认语言，如 zh
-    SourceIds?: string[]; // 限制可用源
-    MaxSources?: number; // 搜索时最多查询多少个源
   };
   OPDSConfig?: {
     Enabled: boolean; // 是否启用电子书馆
@@ -417,32 +278,6 @@ export interface AdminConfig {
     registrationEnabled?: boolean; // 是否启用 Telegram 注册
     notificationsEnabled?: boolean; // 是否启用 Telegram 通知
     defaultNotifications?: boolean; // 新绑定用户默认开启通知
-  };
-  TVBoxBridgeConfig?: {
-    Enabled: boolean; // 是否启用 TVBox 桥接
-    BaseUrl: string; // 桥接地址，如 http://127.0.0.1:8787
-    Token: string; // 桥接 Token，仅服务端使用
-    // 已加载的配置地址（用于管理面板回显；桥接侧已持久化快照）
-    ConfigUrl?: string;
-    // 多仓：已选定的具体仓库地址
-    SelectedDepotUrl?: string;
-    // 多仓列表快照，供管理面板恢复选择与切换仓库
-    Depot?: {
-      configUrl: string;
-      entries: Array<{ name: string; url: string }>;
-    } | null;
-    // 已发现的站点及视频源管理设置（key 为桥接 site.key）
-    Sites?: Array<{
-      key: string;
-      name: string;
-      enabled: boolean;
-      weight?: number;
-      api?: string;
-      unsupported?: boolean;
-      searchable?: number;
-    }>;
-    // 本地文件类来源屏蔽名单（site.key）
-    BlockedLocalSites?: string[];
   };
   MusicConfig?: {
     Enabled?: boolean; // 启用音乐功能

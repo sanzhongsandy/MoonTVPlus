@@ -1,4 +1,4 @@
-import { parseTVBoxBridgeEpisodeCount } from './tvbox-bridge.shared';
+import { parsePlaybackEpisodeCount } from './playback-lines';
 import type { SearchResult } from './types';
 
 type TVSearchSelector = {
@@ -49,7 +49,7 @@ export function inferTVSearchType(
   const episodeCount = Math.max(
     item.episodes?.length || 0,
     item.vod_total || 0,
-    parseTVBoxBridgeEpisodeCount(item.vod_remarks)
+    parsePlaybackEpisodeCount(item.vod_remarks)
   );
   return episodeCount > 1 ? 'tv' : episodeCount === 1 ? 'movie' : undefined;
 }

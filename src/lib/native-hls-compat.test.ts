@@ -55,7 +55,7 @@ describe('TV HLS.js fallback routing', () => {
       origin, true
     ));
     expect(result.searchParams.get('token')).toBe('test-token');
-    expect(getTVHlsJsPlaybackUrl('/api/openlist/play?id=1', origin, true)).toBe('/api/openlist/play?id=1');
+    expect(getTVHlsJsPlaybackUrl('/api/netdisk/quark/personal?fid=1', origin, true)).toBe('/api/netdisk/quark/personal?fid=1');
     expect(getTVHlsJsPlaybackUrl('https://v.example/api/proxy-m3u8?x=1', origin, true)).toBe('https://v.example/api/proxy-m3u8?x=1');
     expect(getTVHlsJsPlaybackUrl('/api/proxy-m3u8?adblock=false', origin, false)).toBe('/api/proxy-m3u8?adblock=false');
   });

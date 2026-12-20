@@ -183,7 +183,6 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
     useState(true);
   const [disablePlaybackThumbnail, setDisablePlaybackThumbnail] =
     useState(true);
-  const [disableDuanjuVertical, setDisableDuanjuVertical] = useState(false);
   const [disableEpisodeTitleFetch, setDisableEpisodeTitleFetch] =
     useState(false);
   const [disableAutoLoadDanmaku, setDisableAutoLoadDanmaku] = useState(false);
@@ -537,12 +536,6 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
         setDisablePlaybackThumbnail(savedDisablePlaybackThumbnail === 'true');
       }
 
-      const savedDisableDuanjuVertical = localStorage.getItem(
-        'disableDuanjuVertical'
-      );
-      if (savedDisableDuanjuVertical !== null) {
-        setDisableDuanjuVertical(savedDisableDuanjuVertical === 'true');
-      }
 
       const savedDisableEpisodeTitleFetch = localStorage.getItem(
         'disableEpisodeTitleFetch'
@@ -1387,12 +1380,6 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
     }
   };
 
-  const handleDisableDuanjuVerticalToggle = (value: boolean) => {
-    setDisableDuanjuVertical(value);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('disableDuanjuVertical', String(value));
-    }
-  };
 
   const handleDisableEpisodeTitleFetchToggle = (value: boolean) => {
     setDisableEpisodeTitleFetch(value);
@@ -1606,7 +1593,7 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
       localStorage.setItem('nextEpisodePreCache', 'true');
       localStorage.setItem('nextEpisodeDanmakuPreload', 'true');
       localStorage.setItem('disablePlaybackThumbnail', 'true');
-      localStorage.setItem('disableDuanjuVertical', 'false');
+
       localStorage.setItem('disableEpisodeTitleFetch', 'false');
       localStorage.setItem(
         'disableAutoLoadDanmaku',
@@ -1785,9 +1772,7 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
       case 'disablePlaybackThumbnail':
         setDisablePlaybackThumbnail(true);
         break;
-      case 'disableDuanjuVertical':
-        setDisableDuanjuVertical(false);
-        break;
+
       case 'disableEpisodeTitleFetch':
         setDisableEpisodeTitleFetch(false);
         break;
@@ -1927,9 +1912,7 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
         case 'disablePlaybackThumbnail':
           setDisablePlaybackThumbnail(value === 'true');
           break;
-        case 'disableDuanjuVertical':
-          setDisableDuanjuVertical(value === 'true');
-          break;
+
         case 'disableEpisodeTitleFetch':
           setDisableEpisodeTitleFetch(value === 'true');
           break;
@@ -3729,32 +3712,6 @@ export const UserMenu: React.FC<{ placement?: 'sidebar' | 'compact'; collapsed?:
                             handleDisablePlaybackThumbnailToggle(
                               e.target.checked
                             )
-                          }
-                        />
-                        <div className='w-11 h-6 bg-gray-300 rounded-full peer-checked:bg-green-500 transition-colors dark:bg-gray-600'></div>
-                        <div className='absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform peer-checked:translate-x-5'></div>
-                      </div>
-                    </label>
-                  </div>
-
-                  {/* 禁用短剧竖屏模式 */}
-                  <div className='flex items-center justify-between'>
-                    <div>
-                      <h4 className='text-sm font-medium text-gray-700 dark:text-gray-300'>
-                        禁用短剧竖屏模式
-                      </h4>
-                      <p className='text-xs text-gray-500 dark:text-gray-400 mt-1'>
-                        禁用后短剧不再进入竖屏模式
-                      </p>
-                    </div>
-                    <label className='flex items-center cursor-pointer'>
-                      <div className='relative'>
-                        <input
-                          type='checkbox'
-                          className='sr-only peer'
-                          checked={disableDuanjuVertical}
-                          onChange={(e) =>
-                            handleDisableDuanjuVerticalToggle(e.target.checked)
                           }
                         />
                         <div className='w-11 h-6 bg-gray-300 rounded-full peer-checked:bg-green-500 transition-colors dark:bg-gray-600'></div>

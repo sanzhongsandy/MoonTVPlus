@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 
 import { stripAdSegments } from "@/lib/hls-ad-filter";
 import { getConfig } from "@/lib/config";
-import { getBaseUrl, resolveUrl } from "@/lib/live";
+import { getBaseUrl, resolveUrl } from "@/lib/url-resolve";
 import { validateProxyUrlServerSide } from '@/lib/server/ssrf';
 import { buildProxyM3u8Headers, buildProxyStreamHeaders } from '@/lib/server/proxy-headers';
 

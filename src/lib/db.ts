@@ -2,7 +2,6 @@
 
 import { AdminConfig } from './admin.types';
 import { MusicPlayRecord } from './db.client';
-import { MangaReadRecord, MangaShelfItem } from './manga.types';
 import { BookReadRecord, BookShelfItem } from './book.types';
 import {
   MusicV2HistoryRecord,
@@ -712,27 +711,6 @@ export class DbManager {
     return [];
   }
 
-  // ---------- TVBox订阅token ----------
-  async getTvboxSubscribeToken(userName: string): Promise<string | null> {
-    if (typeof (this.storage as any).getTvboxSubscribeToken === 'function') {
-      return (this.storage as any).getTvboxSubscribeToken(userName);
-    }
-    return null;
-  }
-
-  async setTvboxSubscribeToken(userName: string, token: string): Promise<void> {
-    if (typeof (this.storage as any).setTvboxSubscribeToken === 'function') {
-      await (this.storage as any).setTvboxSubscribeToken(userName, token);
-    }
-  }
-
-  async getUsernameByTvboxToken(token: string): Promise<string | null> {
-    if (typeof (this.storage as any).getUsernameByTvboxToken === 'function') {
-      return (this.storage as any).getUsernameByTvboxToken(token);
-    }
-    return null;
-  }
-
   // ---------- 播放记录迁移 ----------
   async migratePlayRecords(userName: string): Promise<void> {
     if (typeof (this.storage as any).migratePlayRecords === 'function') {
@@ -858,90 +836,6 @@ export class DbManager {
 
   async deleteSearchHistory(userName: string, keyword?: string): Promise<void> {
     await this.storage.deleteSearchHistory(userName, keyword);
-  }
-
-  // ---------- 漫画书架 ----------
-  async getMangaShelf(
-    userName: string,
-    sourceId: string,
-    mangaId: string
-  ): Promise<MangaShelfItem | null> {
-    return this.storage.getMangaShelf(
-      userName,
-      generateStorageKey(sourceId, mangaId)
-    );
-  }
-
-  async saveMangaShelf(
-    userName: string,
-    sourceId: string,
-    mangaId: string,
-    item: MangaShelfItem
-  ): Promise<void> {
-    await this.storage.setMangaShelf(
-      userName,
-      generateStorageKey(sourceId, mangaId),
-      item
-    );
-  }
-
-  async getAllMangaShelf(
-    userName: string
-  ): Promise<{ [key: string]: MangaShelfItem }> {
-    return this.storage.getAllMangaShelf(userName);
-  }
-
-  async deleteMangaShelf(
-    userName: string,
-    sourceId: string,
-    mangaId: string
-  ): Promise<void> {
-    await this.storage.deleteMangaShelf(
-      userName,
-      generateStorageKey(sourceId, mangaId)
-    );
-  }
-
-  // ---------- 漫画阅读历史 ----------
-  async getMangaReadRecord(
-    userName: string,
-    sourceId: string,
-    mangaId: string
-  ): Promise<MangaReadRecord | null> {
-    return this.storage.getMangaReadRecord(
-      userName,
-      generateStorageKey(sourceId, mangaId)
-    );
-  }
-
-  async saveMangaReadRecord(
-    userName: string,
-    sourceId: string,
-    mangaId: string,
-    record: MangaReadRecord
-  ): Promise<void> {
-    await this.storage.setMangaReadRecord(
-      userName,
-      generateStorageKey(sourceId, mangaId),
-      record
-    );
-  }
-
-  async getAllMangaReadRecords(
-    userName: string
-  ): Promise<{ [key: string]: MangaReadRecord }> {
-    return this.storage.getAllMangaReadRecords(userName);
-  }
-
-  async deleteMangaReadRecord(
-    userName: string,
-    sourceId: string,
-    mangaId: string
-  ): Promise<void> {
-    await this.storage.deleteMangaReadRecord(
-      userName,
-      generateStorageKey(sourceId, mangaId)
-    );
   }
 
   // ---------- 电子书书架 ----------

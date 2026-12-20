@@ -1,7 +1,6 @@
 import { AdminConfig } from './admin.types';
-import { MangaReadRecord, MangaShelfItem } from './manga.types';
 import { BookReadRecord, BookShelfItem } from './book.types';
-import type { TVBoxBridgeLine } from './tvbox-bridge.shared';
+import type { PlaybackLine } from './playback-lines';
 
 // 播放源测速结果，失败和不支持测速同样作为终态缓存。
 export interface SourceVideoInfo {
@@ -34,7 +33,7 @@ export interface PlayRecord {
   /** 是否短剧（短剧竖屏页写入；普通播放页按 CMS type_name/class 判断）。
       继续观看据此改用 /duanju/play 进去。 */
   is_duanju?: boolean;
-  /** 线路（仅 tvbox 这类多线路源写入）：下次播放同一视频从这条线路续播 */
+  /** 线路（仅 多线路源写入）：下次播放同一视频从这条线路续播 */
   line?: string;
 }
 
@@ -103,34 +102,6 @@ export interface IStorage {
   getSearchHistory(userName: string): Promise<string[]>;
   addSearchHistory(userName: string, keyword: string): Promise<void>;
   deleteSearchHistory(userName: string, keyword?: string): Promise<void>;
-
-  // 漫画书架相关
-  getMangaShelf(userName: string, key: string): Promise<MangaShelfItem | null>;
-  setMangaShelf(
-    userName: string,
-    key: string,
-    item: MangaShelfItem
-  ): Promise<void>;
-  getAllMangaShelf(
-    userName: string
-  ): Promise<{ [key: string]: MangaShelfItem }>;
-  deleteMangaShelf(userName: string, key: string): Promise<void>;
-
-  // 漫画阅读历史相关
-  getMangaReadRecord(
-    userName: string,
-    key: string
-  ): Promise<MangaReadRecord | null>;
-  setMangaReadRecord(
-    userName: string,
-    key: string,
-    record: MangaReadRecord
-  ): Promise<void>;
-  getAllMangaReadRecords(
-    userName: string
-  ): Promise<{ [key: string]: MangaReadRecord }>;
-  deleteMangaReadRecord(userName: string, key: string): Promise<void>;
-  cleanupOldMangaReadRecords?(userName: string): Promise<void>;
 
   // 电子书书架相关
   getBookShelf(userName: string, key: string): Promise<BookShelfItem | null>;
@@ -293,11 +264,6 @@ export interface IStorage {
   ): Promise<void>;
   markTelegramBindSessionUsed?(code: string): Promise<void>;
 
-  // TVBox订阅token相关
-  getTvboxSubscribeToken?(userName: string): Promise<string | null>;
-  setTvboxSubscribeToken?(userName: string, token: string): Promise<void>;
-  getUsernameByTvboxToken?(token: string): Promise<string | null>;
-
   // 本地设置云同步相关（可选，各存储后端按需实现）
   getUserLocalSettings?(userName: string): Promise<LocalSettingsSyncRecord | null>;
   setUserLocalSettings?(
@@ -367,10 +333,10 @@ export interface SearchResult {
   /** OpenList 路径元信息：分类 */
   category?: string;
   /**
-   * TVBox 桥接源的多线路信息（一个 site 就是一张卡，卡内切线路）。
-   * 非 tvbox 源为空。
+   * 多线路源的多线路信息（一个 site 就是一张卡，卡内切线路）。
+   * 非 多线路源为空。
    */
-  lines?: TVBoxBridgeLine[];
+  lines?: PlaybackLine[];
   /** 当前选中的线路名（lines[].name），空则用第一条 */
   activeLine?: string;
 }

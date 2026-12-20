@@ -11,7 +11,7 @@ import {
 } from '@/lib/feature-permissions';
 
 export type FeatureAccessMap = Record<FeaturePermissionKey, boolean>;
-const retiredPermissions = new Set<FeaturePermissionKey>(['xiaoya','ai_ask','live','web_live','music','books']);
+const retiredPermissions = new Set<FeaturePermissionKey>(['music','books']);
 
 export function createEmptyFeatureAccessMap(): FeatureAccessMap {
   return ALL_FEATURE_PERMISSION_KEYS.reduce((acc, key) => {
@@ -32,6 +32,7 @@ function isPrivilegedRole(role?: string) {
 }
 
 async function getUserFeatureAccessMap(username: string): Promise<FeatureAccessMap> {
+  if (username === process.env.USERNAME) return createFullFeatureAccessMap(username);
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   if (storageType === 'localstorage') {
     return createFullFeatureAccessMap(username);
