@@ -23,6 +23,7 @@ import {
   isSpecialSourceContext,
 } from './special-source.client';
 import { isLoginPathname, resolveLoginPath } from './tv-mode';
+import { UserDataReadGate } from './user-data-read-gate';
 import { DanmakuFilterConfig, EpisodeFilterConfig, SkipConfig } from './types';
 
 // 全局错误触发函数
@@ -622,6 +623,13 @@ class HybridCacheManager {
 
 // 获取缓存管理器实例
 const cacheManager = HybridCacheManager.getInstance();
+const userReadGate = new UserDataReadGate();
+type SyncedDataKind = 'playRecords' | 'favorites' | 'searchHistory' | 'skipConfigs';
+const currentReadOwner = () => getAuthInfoFromBrowserCookie()?.username || '';
+const readScope = (owner: string, kind: SyncedDataKind) => owner + '\u0000' + kind;
+function markUserDataMutation(kind: SyncedDataKind) {
+  userReadGate.markMutation(readScope(currentReadOwner(), kind));
+}
 
 // ---- 错误处理辅助函数 ----
 /**
@@ -641,53 +649,26 @@ async function handleDatabaseOperationFailure(
   triggerGlobalError(`数据库操作失败`);
 
   try {
-    // 使用 Promise 缓存防止并发重复请求
-    await cacheManager.getOrCreateRequest(`recovery-${dataType}`, async () => {
-      let freshData: any;
-      let eventName: string;
-
-      switch (dataType) {
-        case 'playRecords':
-          freshData = await fetchFromApi<Record<string, PlayRecord>>(
-            `/api/playrecords`
-          );
-          cacheManager.cachePlayRecords(freshData);
-          eventName = 'playRecordsUpdated';
-          break;
-        case 'favorites':
-          freshData = await fetchFromApi<Record<string, Favorite>>(
-            `/api/favorites`
-          );
-          cacheManager.cacheFavorites(freshData);
-          eventName = 'favoritesUpdated';
-          break;
-        case 'searchHistory':
-          freshData = await fetchFromApi<string[]>(`/api/searchhistory`);
-          cacheManager.cacheSearchHistory(freshData);
-          eventName = 'searchHistoryUpdated';
-          break;
-        case 'mangaShelf':
-          freshData = await fetchFromApi<Record<string, MangaShelfItem>>(
-            `/api/manga/shelf`
-          );
-          cacheManager.cacheMangaShelf(freshData);
-          eventName = 'mangaShelfUpdated';
-          break;
-        case 'mangaHistory':
-          freshData = await fetchFromApi<Record<string, MangaReadRecord>>(
-            `/api/manga/history`
-          );
-          cacheManager.cacheMangaReadRecords(freshData);
-          eventName = 'mangaHistoryUpdated';
-          break;
+    // Recovery deliberately bypasses the warm-cache cooldown.
+    switch (dataType) {
+      case 'playRecords': await syncPlayRecords(true); return;
+      case 'favorites': await syncFavorites(true); return;
+      case 'searchHistory': await syncSearchHistory(true); return;
+      default: break;
+    }
+    const owner = currentReadOwner();
+    await cacheManager.getOrCreateRequest('recovery-' + owner + '-' + dataType, async () => {
+      if (dataType === 'mangaShelf') {
+        const freshData = await fetchFromApi<Record<string, MangaShelfItem>>('/api/manga/shelf');
+        if (currentReadOwner() !== owner) return;
+        cacheManager.cacheMangaShelf(freshData);
+        window.dispatchEvent(new CustomEvent('mangaShelfUpdated', { detail: freshData }));
+      } else {
+        const freshData = await fetchFromApi<Record<string, MangaReadRecord>>('/api/manga/history');
+        if (currentReadOwner() !== owner) return;
+        cacheManager.cacheMangaReadRecords(freshData);
+        window.dispatchEvent(new CustomEvent('mangaHistoryUpdated', { detail: freshData }));
       }
-
-      // 触发更新事件通知组件
-      window.dispatchEvent(
-        new CustomEvent(eventName, {
-          detail: freshData,
-        })
-      );
     });
   } catch (refreshErr) {
     console.error(`刷新${dataType}缓存失败:`, refreshErr);
@@ -807,6 +788,84 @@ async function fetchFromApi<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Return a warm snapshot immediately; share one background read per user and data kind. */
+async function readUserData<T>(
+  kind: SyncedDataKind,
+  cached: () => T | null,
+  load: () => Promise<T>,
+  store: (data: T) => void,
+  event: string,
+  fallback: T,
+  errorMessage: string,
+  force = false
+): Promise<T> {
+  const owner = currentReadOwner();
+  const isCurrent = () => currentReadOwner() === owner;
+  const snapshot = cached();
+  const task = userReadGate.request(readScope(owner, kind), {
+    cached,
+    load: async () => {
+      try {
+        return await load();
+      } catch (error) {
+        if (isCurrent()) {
+          console.warn(errorMessage, error);
+          triggerGlobalError(errorMessage);
+        }
+        throw error;
+      }
+    },
+    apply: (value) => {
+      const changed = JSON.stringify(cached()) !== JSON.stringify(value);
+      // A successful unchanged response also renews the local cache timestamp.
+      store(value);
+      if (changed || force) {
+        window.dispatchEvent(new CustomEvent(event, { detail: value }));
+      }
+    },
+    isCurrent,
+    force,
+  });
+  if (!force && snapshot !== null) {
+    void task.catch(() => undefined);
+    return snapshot;
+  }
+  try {
+    return (await task) ?? fallback;
+  } catch (error) {
+    if (force) throw error;
+    return fallback;
+  }
+}
+
+function syncPlayRecords(force = false) {
+  return readUserData<Record<string, PlayRecord>>('playRecords', () => cacheManager.getCachedPlayRecords(),
+    () => fetchFromApi<Record<string, PlayRecord>>('/api/playrecords'),
+    data => cacheManager.cachePlayRecords(data), 'playRecordsUpdated', {},
+    '同步播放记录失败', force);
+}
+
+function syncFavorites(force = false) {
+  return readUserData<Record<string, Favorite>>('favorites', () => cacheManager.getCachedFavorites(),
+    () => fetchFromApi<Record<string, Favorite>>('/api/favorites'),
+    data => cacheManager.cacheFavorites(data), 'favoritesUpdated', {},
+    '同步收藏失败', force);
+}
+
+function syncSearchHistory(force = false) {
+  return readUserData<string[]>('searchHistory', () => cacheManager.getCachedSearchHistory(),
+    async () => Array.from(new Set(await fetchFromApi<string[]>('/api/searchhistory'))),
+    data => cacheManager.cacheSearchHistory(data), 'searchHistoryUpdated', [],
+    '同步搜索历史失败', force);
+}
+
+function syncSkipConfigs(force = false) {
+  return readUserData<Record<string, SkipConfig>>('skipConfigs', () => cacheManager.getCachedSkipConfigs(),
+    () => fetchFromApi<Record<string, SkipConfig>>('/api/skipconfigs'),
+    data => cacheManager.cacheSkipConfigs(data), 'skipConfigsUpdated', {},
+    '同步跳过片头片尾配置失败', force);
+}
+
 /**
  * 生成存储key
  */
@@ -828,44 +887,7 @@ async function getAllPlayRecordsRaw(): Promise<Record<string, PlayRecord>> {
 
   // 数据库存储模式：使用混合缓存策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
-    // 优先从缓存获取数据
-    const cachedData = cacheManager.getCachedPlayRecords();
-
-    if (cachedData) {
-      // 返回缓存数据，同时后台异步更新
-      fetchFromApi<Record<string, PlayRecord>>(`/api/playrecords`)
-        .then((freshData) => {
-          // 只有数据真正不同时才更新缓存
-          if (JSON.stringify(cachedData) !== JSON.stringify(freshData)) {
-            cacheManager.cachePlayRecords(freshData);
-            // 触发数据更新事件，供组件监听
-            window.dispatchEvent(
-              new CustomEvent('playRecordsUpdated', {
-                detail: freshData,
-              })
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('后台同步播放记录失败:', err);
-          triggerGlobalError('后台同步播放记录失败');
-        });
-
-      return cachedData;
-    } else {
-      // 缓存为空，直接从 API 获取并缓存
-      try {
-        const freshData = await fetchFromApi<Record<string, PlayRecord>>(
-          `/api/playrecords`
-        );
-        cacheManager.cachePlayRecords(freshData);
-        return freshData;
-      } catch (err) {
-        console.error('获取播放记录失败:', err);
-        triggerGlobalError('获取播放记录失败');
-        return {};
-      }
-    }
+    return syncPlayRecords();
   }
 
   // localstorage 模式
@@ -988,6 +1010,7 @@ export async function savePlayRecord(
   const completed = isFinishedPlayRecord(record);
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('playRecords');
     const owner = getAuthInfoFromBrowserCookie()?.username;
     const markKey = owner ? completionKey(owner, key) : '';
     if (markKey && completed) {
@@ -1080,6 +1103,7 @@ export async function deletePlayRecord(
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('playRecords');
     // 立即更新缓存
     const cachedRecords = cacheManager.getCachedPlayRecords() || {};
     delete cachedRecords[key];
@@ -1137,6 +1161,7 @@ export async function deletePlayRecords(keys: string[]): Promise<void> {
 
   // 数据库存储模式：一次性乐观更新 + 一次 API 请求
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('playRecords');
     const cachedRecords = cacheManager.getCachedPlayRecords() || {};
     uniqueKeys.forEach((key) => {
       delete cachedRecords[key];
@@ -1207,6 +1232,7 @@ export async function migratePlayRecord(
   }
 
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('playRecords');
     const cachedRecords = {
       ...(cacheManager.getCachedPlayRecords() || {}),
     };
@@ -1323,46 +1349,7 @@ export async function getSearchHistory(): Promise<string[]> {
 
   // 数据库存储模式：使用混合缓存策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
-    // 优先从缓存获取数据
-    const cachedData = cacheManager.getCachedSearchHistory();
-
-    if (cachedData) {
-      // 返回缓存数据，同时后台异步更新
-      fetchFromApi<string[]>(`/api/searchhistory`)
-        .then((freshData) => {
-          // 去重处理
-          const uniqueData = Array.from(new Set(freshData));
-          // 只有数据真正不同时才更新缓存
-          if (JSON.stringify(cachedData) !== JSON.stringify(uniqueData)) {
-            cacheManager.cacheSearchHistory(uniqueData);
-            // 触发数据更新事件
-            window.dispatchEvent(
-              new CustomEvent('searchHistoryUpdated', {
-                detail: uniqueData,
-              })
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('后台同步搜索历史失败:', err);
-          triggerGlobalError('后台同步搜索历史失败');
-        });
-
-      return cachedData;
-    } else {
-      // 缓存为空，直接从 API 获取并缓存
-      try {
-        const freshData = await fetchFromApi<string[]>(`/api/searchhistory`);
-        // 去重处理
-        const uniqueData = Array.from(new Set(freshData));
-        cacheManager.cacheSearchHistory(uniqueData);
-        return uniqueData;
-      } catch (err) {
-        console.error('获取搜索历史失败:', err);
-        triggerGlobalError('获取搜索历史失败');
-        return [];
-      }
-    }
+    return syncSearchHistory();
   }
 
   // localStorage 模式
@@ -1401,6 +1388,7 @@ export async function addSearchHistory(keyword: string): Promise<void> {
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('searchHistory');
     // 立即更新缓存
     const cachedHistory = cacheManager.getCachedSearchHistory() || [];
     const newHistory = [trimmed, ...cachedHistory.filter((k) => k !== trimmed)];
@@ -1467,6 +1455,7 @@ export async function clearSearchHistory(): Promise<void> {
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('searchHistory');
     // 立即更新缓存
     cacheManager.cacheSearchHistory([]);
 
@@ -1515,6 +1504,7 @@ export async function deleteSearchHistory(keyword: string): Promise<void> {
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('searchHistory');
     // 立即更新缓存
     const cachedHistory = cacheManager.getCachedSearchHistory() || [];
     const newHistory = cachedHistory.filter((k) => k !== trimmed);
@@ -1561,13 +1551,6 @@ export async function deleteSearchHistory(keyword: string): Promise<void> {
 
 // ---------------- 收藏相关 API ----------------
 
-// 模块级别的防重复请求机制
-let pendingFavoritesBackgroundRequest: Promise<void> | null = null;
-let pendingFavoritesFetchRequest: Promise<Record<string, Favorite>> | null =
-  null;
-let lastFavoritesBackgroundFetchTime = 0;
-const MIN_BACKGROUND_FETCH_INTERVAL = 3000; // 3秒内不重复后台请求
-
 /**
  * 获取全部收藏（未按入口过滤，仅供内部读-改-写使用）。
  * 数据库存储模式下使用混合缓存策略：优先返回缓存数据，后台异步同步最新数据。
@@ -1580,68 +1563,7 @@ async function getAllFavoritesRaw(): Promise<Record<string, Favorite>> {
 
   // 数据库存储模式：使用混合缓存策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
-    // 优先从缓存获取数据
-    const cachedData = cacheManager.getCachedFavorites();
-
-    if (cachedData) {
-      // 有缓存：返回缓存，后台异步刷新（带防抖和防重复）
-      const now = Date.now();
-      if (
-        now - lastFavoritesBackgroundFetchTime >
-          MIN_BACKGROUND_FETCH_INTERVAL &&
-        !pendingFavoritesBackgroundRequest
-      ) {
-        lastFavoritesBackgroundFetchTime = now;
-
-        pendingFavoritesBackgroundRequest = (async () => {
-          try {
-            const freshData = await fetchFromApi<Record<string, Favorite>>(
-              `/api/favorites`
-            );
-            // 只有数据真正不同时才更新缓存
-            if (JSON.stringify(cachedData) !== JSON.stringify(freshData)) {
-              cacheManager.cacheFavorites(freshData);
-              // 触发数据更新事件
-              window.dispatchEvent(
-                new CustomEvent('favoritesUpdated', {
-                  detail: freshData,
-                })
-              );
-            }
-          } catch (err) {
-            console.warn('后台同步收藏失败:', err);
-            triggerGlobalError('后台同步收藏失败');
-          } finally {
-            pendingFavoritesBackgroundRequest = null;
-          }
-        })();
-      }
-
-      return cachedData;
-    } else {
-      // 无缓存：直接获取（防重复请求）
-      if (pendingFavoritesFetchRequest) {
-        return pendingFavoritesFetchRequest;
-      }
-
-      pendingFavoritesFetchRequest = (async () => {
-        try {
-          const freshData = await fetchFromApi<Record<string, Favorite>>(
-            `/api/favorites`
-          );
-          cacheManager.cacheFavorites(freshData);
-          return freshData;
-        } catch (err) {
-          console.error('获取收藏失败:', err);
-          triggerGlobalError('获取收藏失败');
-          return {};
-        } finally {
-          pendingFavoritesFetchRequest = null;
-        }
-      })();
-
-      return pendingFavoritesFetchRequest;
-    }
+    return syncFavorites();
   }
 
   // localStorage 模式
@@ -1678,6 +1600,7 @@ export async function saveFavorite(
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('favorites');
     // 立即更新缓存
     const cachedFavorites = cacheManager.getCachedFavorites() || {};
     cachedFavorites[key] = favorite;
@@ -1741,6 +1664,7 @@ export async function deleteFavorite(
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('favorites');
     // 立即更新缓存
     const cachedFavorites = cacheManager.getCachedFavorites() || {};
     delete cachedFavorites[key];
@@ -1842,6 +1766,7 @@ export async function deleteFavorites(keys: string[]): Promise<void> {
 
   // 数据库存储模式：一次性乐观更新 + 一次 API 请求
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('favorites');
     const cachedFavorites = cacheManager.getCachedFavorites() || {};
     uniqueKeys.forEach((key) => {
       delete cachedFavorites[key];
@@ -2197,6 +2122,7 @@ export async function clearAllMangaReadRecords(): Promise<void> {
  */
 export function clearUserCache(): void {
   if (STORAGE_TYPE !== 'localstorage') {
+    userReadGate.clearOwner(currentReadOwner());
     cacheManager.clearUserCache();
   }
 }
@@ -2206,81 +2132,31 @@ export function clearUserCache(): void {
  * 强制从服务器重新获取数据并更新缓存
  */
 export async function refreshAllCache(): Promise<void> {
-  if (STORAGE_TYPE === 'localstorage') return;
+  if (typeof window === 'undefined' || STORAGE_TYPE === 'localstorage') return;
+  const owner = currentReadOwner();
 
   try {
-    // 使用 Promise 缓存防止并发重复刷新
-    await cacheManager.getOrCreateRequest('refresh-all-cache', async () => {
-      // 并行刷新所有数据
-      const [
-        playRecords,
-        favorites,
-        mangaShelf,
-        mangaHistory,
-        searchHistory,
-        skipConfigs,
-      ] = await Promise.allSettled([
-        fetchFromApi<Record<string, PlayRecord>>(`/api/playrecords`),
-        fetchFromApi<Record<string, Favorite>>(`/api/favorites`),
-        fetchFromApi<Record<string, MangaShelfItem>>(`/api/manga/shelf`),
-        fetchFromApi<Record<string, MangaReadRecord>>(`/api/manga/history`),
-        fetchFromApi<string[]>(`/api/searchhistory`),
-        fetchFromApi<Record<string, SkipConfig>>(`/api/skipconfigs`),
-      ]);
-
-      if (playRecords.status === 'fulfilled') {
-        cacheManager.cachePlayRecords(playRecords.value);
-        window.dispatchEvent(
-          new CustomEvent('playRecordsUpdated', {
-            detail: playRecords.value,
-          })
-        );
+    await cacheManager.getOrCreateRequest('refresh-all-cache-' + owner, async () => {
+      const tasks: Promise<unknown>[] = [
+        syncPlayRecords(true),
+        syncFavorites(true),
+        syncSearchHistory(true),
+        syncSkipConfigs(true),
+      ];
+      // Disabled features must not load their data during the normal refresh.
+      if ((window as any).RUNTIME_CONFIG?.SUWAYOMI_ENABLED === true) {
+        tasks.push(fetchFromApi<Record<string, MangaShelfItem>>('/api/manga/shelf').then(data => {
+          if (currentReadOwner() !== owner) return;
+          cacheManager.cacheMangaShelf(data);
+          window.dispatchEvent(new CustomEvent('mangaShelfUpdated', { detail: data }));
+        }));
+        tasks.push(fetchFromApi<Record<string, MangaReadRecord>>('/api/manga/history').then(data => {
+          if (currentReadOwner() !== owner) return;
+          cacheManager.cacheMangaReadRecords(data);
+          window.dispatchEvent(new CustomEvent('mangaHistoryUpdated', { detail: data }));
+        }));
       }
-
-      if (favorites.status === 'fulfilled') {
-        cacheManager.cacheFavorites(favorites.value);
-        window.dispatchEvent(
-          new CustomEvent('favoritesUpdated', {
-            detail: favorites.value,
-          })
-        );
-      }
-
-      if (mangaShelf.status === 'fulfilled') {
-        cacheManager.cacheMangaShelf(mangaShelf.value);
-        window.dispatchEvent(
-          new CustomEvent('mangaShelfUpdated', {
-            detail: mangaShelf.value,
-          })
-        );
-      }
-
-      if (mangaHistory.status === 'fulfilled') {
-        cacheManager.cacheMangaReadRecords(mangaHistory.value);
-        window.dispatchEvent(
-          new CustomEvent('mangaHistoryUpdated', {
-            detail: mangaHistory.value,
-          })
-        );
-      }
-
-      if (searchHistory.status === 'fulfilled') {
-        cacheManager.cacheSearchHistory(searchHistory.value);
-        window.dispatchEvent(
-          new CustomEvent('searchHistoryUpdated', {
-            detail: searchHistory.value,
-          })
-        );
-      }
-
-      if (skipConfigs.status === 'fulfilled') {
-        cacheManager.cacheSkipConfigs(skipConfigs.value);
-        window.dispatchEvent(
-          new CustomEvent('skipConfigsUpdated', {
-            detail: skipConfigs.value,
-          })
-        );
-      }
+      await Promise.allSettled(tasks);
     });
   } catch (err) {
     console.error('刷新缓存失败:', err);
@@ -2388,24 +2264,15 @@ export function subscribeToDataUpdates<T>(
  * 适合在应用启动时调用，提升后续访问速度
  */
 export async function preloadUserData(): Promise<void> {
-  if (STORAGE_TYPE === 'localstorage') return;
-
-  // 检查是否已有有效缓存，避免重复请求
+  if (typeof window === 'undefined' || STORAGE_TYPE === 'localstorage') return;
   const status = getCacheStatus();
-  if (
-    status.hasPlayRecords &&
-    status.hasFavorites &&
-    status.hasSearchHistory &&
-    status.hasSkipConfigs
-  ) {
-    return;
-  }
-
-  // 后台静默预加载，不阻塞界面
-  refreshAllCache().catch((err) => {
-    console.warn('预加载用户数据失败:', err);
-    triggerGlobalError('预加载用户数据失败');
-  });
+  // Only fill missing caches; do not refresh unrelated valid caches or disabled modules.
+  const tasks: Promise<unknown>[] = [];
+  if (!status.hasPlayRecords) tasks.push(syncPlayRecords());
+  if (!status.hasFavorites) tasks.push(syncFavorites());
+  if (!status.hasSearchHistory) tasks.push(syncSearchHistory());
+  if (!status.hasSkipConfigs) tasks.push(syncSkipConfigs());
+  void Promise.allSettled(tasks);
 }
 
 // ---------------- 跳过片头片尾配置相关 API ----------------
@@ -2427,43 +2294,7 @@ export async function getSkipConfig(
 
   // 数据库存储模式：使用混合缓存策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
-    // 优先从缓存获取数据
-    const cachedData = cacheManager.getCachedSkipConfigs();
-
-    if (cachedData) {
-      // 返回缓存数据，同时后台异步更新
-      fetchFromApi<Record<string, SkipConfig>>(`/api/skipconfigs`)
-        .then((freshData) => {
-          // 只有数据真正不同时才更新缓存
-          if (JSON.stringify(cachedData) !== JSON.stringify(freshData)) {
-            cacheManager.cacheSkipConfigs(freshData);
-            // 触发数据更新事件
-            window.dispatchEvent(
-              new CustomEvent('skipConfigsUpdated', {
-                detail: freshData,
-              })
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('后台同步跳过片头片尾配置失败:', err);
-        });
-
-      return cachedData[key] || null;
-    } else {
-      // 缓存为空，直接从 API 获取并缓存
-      try {
-        const freshData = await fetchFromApi<Record<string, SkipConfig>>(
-          `/api/skipconfigs`
-        );
-        cacheManager.cacheSkipConfigs(freshData);
-        return freshData[key] || null;
-      } catch (err) {
-        console.error('获取跳过片头片尾配置失败:', err);
-        triggerGlobalError('获取跳过片头片尾配置失败');
-        return null;
-      }
-    }
+    return (await syncSkipConfigs())[key] || null;
   }
 
   // localStorage 模式
@@ -2492,6 +2323,7 @@ export async function saveSkipConfig(
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('skipConfigs');
     // 立即更新缓存
     const cachedConfigs = cacheManager.getCachedSkipConfigs() || {};
     cachedConfigs[key] = config;
@@ -2555,44 +2387,7 @@ export async function getAllSkipConfigs(): Promise<Record<string, SkipConfig>> {
 
   // 数据库存储模式：使用混合缓存策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
-    // 优先从缓存获取数据
-    const cachedData = cacheManager.getCachedSkipConfigs();
-
-    if (cachedData) {
-      // 返回缓存数据，同时后台异步更新
-      fetchFromApi<Record<string, SkipConfig>>(`/api/skipconfigs`)
-        .then((freshData) => {
-          // 只有数据真正不同时才更新缓存
-          if (JSON.stringify(cachedData) !== JSON.stringify(freshData)) {
-            cacheManager.cacheSkipConfigs(freshData);
-            // 触发数据更新事件
-            window.dispatchEvent(
-              new CustomEvent('skipConfigsUpdated', {
-                detail: freshData,
-              })
-            );
-          }
-        })
-        .catch((err) => {
-          console.warn('后台同步跳过片头片尾配置失败:', err);
-          triggerGlobalError('后台同步跳过片头片尾配置失败');
-        });
-
-      return cachedData;
-    } else {
-      // 缓存为空，直接从 API 获取并缓存
-      try {
-        const freshData = await fetchFromApi<Record<string, SkipConfig>>(
-          `/api/skipconfigs`
-        );
-        cacheManager.cacheSkipConfigs(freshData);
-        return freshData;
-      } catch (err) {
-        console.error('获取跳过片头片尾配置失败:', err);
-        triggerGlobalError('获取跳过片头片尾配置失败');
-        return {};
-      }
-    }
+    return syncSkipConfigs();
   }
 
   // localStorage 模式
@@ -2619,6 +2414,7 @@ export async function deleteSkipConfig(
 
   // 数据库存储模式：乐观更新策略（包括 redis 和 upstash）
   if (STORAGE_TYPE !== 'localstorage') {
+    markUserDataMutation('skipConfigs');
     // 立即更新缓存
     const cachedConfigs = cacheManager.getCachedSkipConfigs() || {};
     delete cachedConfigs[key];

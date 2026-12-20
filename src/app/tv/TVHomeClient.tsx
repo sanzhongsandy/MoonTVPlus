@@ -94,6 +94,14 @@ function favoriteToItem([key, favorite]: [string, Favorite]): TVItem {
   };
 }
 
+function favoritesToItems(favorites: Record<string, Favorite>): TVItem[] {
+  return Object.entries(favorites)
+    .filter(([id, favorite]) => favorite.origin !== 'live' && !/^(?:live_|xiaoya\+|tvbox:)/.test(id))
+    .sort((a, b) => (b[1].save_time || 0) - (a[1].save_time || 0))
+    .slice(0, 30)
+    .map(favoriteToItem);
+}
+
 export default function TVHomeClient() {
   const [sections, setSections] = useState<TVSection[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,6 +156,7 @@ export default function TVHomeClient() {
   useEffect(() => {
     let alive = true;
     let latestRecords: Record<string, PlayRecord> | null = null;
+    let latestFavorites: Record<string, Favorite> | null = null;
     const unsubscribe = subscribeToDataUpdates<Record<string, PlayRecord>>(
       'playRecordsUpdated',
       (records) => {
@@ -163,6 +172,19 @@ export default function TVHomeClient() {
             ...current.filter((section) => section.title !== '继续观看'),
           ].filter((section) => section.items.length > 0)
         );
+      }
+    );
+    const unsubscribeFavorites = subscribeToDataUpdates<Record<string, Favorite>>(
+      'favoritesUpdated',
+      (favorites) => {
+        if (!alive) return;
+        latestFavorites = favorites;
+        const items = favoritesToItems(favorites);
+        setSections(current => [
+          ...current.filter(row => row.title === '继续观看'),
+          ...(items.length ? [{ title: '我的收藏', items }] : []),
+          ...current.filter(row => row.title !== '继续观看' && row.title !== '我的收藏'),
+        ]);
       }
     );
     let refreshing = false;
@@ -188,11 +210,7 @@ export default function TVHomeClient() {
       if (!alive) return;
 
       const playItems = recordsToItems(latestRecords || records);
-      const favoriteItems = Object.entries(favorites)
-        .filter(([id, favorite]) => favorite.origin !== 'live' && !/^(?:live_|xiaoya\+|tvbox:)/.test(id))
-        .sort((a, b) => (b[1].save_time || 0) - (a[1].save_time || 0))
-        .slice(0, 30)
-        .map(favoriteToItem);
+      const favoriteItems = favoritesToItems(latestFavorites || favorites);
 
       const next: TVSection[] = [
         { title: '继续观看', subtitle: '最近 20 部影片', items: playItems },
@@ -227,6 +245,7 @@ export default function TVHomeClient() {
       window.removeEventListener('4utv:foreground', refresh);
       window.clearInterval(interval);
       unsubscribe();
+      unsubscribeFavorites();
     };
   }, []);
 
